@@ -1247,3 +1247,343 @@ code {
     margin-left: 0;
   }
 }
+
+/* Phase 4 Attack Paths Page */
+.status-potential {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.graph-scroll {
+  overflow-x: auto;
+  background: #060b16;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0.75rem;
+}
+
+.attack-graph-svg {
+  width: 100%;
+  min-width: 700px;
+  height: auto;
+  display: block;
+}
+
+.graph-node-type {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.graph-node-label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.graph-edge-label {
+  font-size: 9px;
+  fill: #64748b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.graph-edge-label-active {
+  fill: #38bdf8;
+  font-weight: 600;
+}
+
+.attack-path-layout {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.path-selector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.path-list-item {
+  width: 100%;
+  text-align: left;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0.85rem;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.path-list-item:hover {
+  border-color: var(--accent-blue);
+}
+
+.path-list-item-active {
+  border-color: var(--accent-cyan);
+  background: rgba(37, 99, 235, 0.16);
+}
+
+.path-item-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.path-item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.path-item-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.path-detail-panel {
+  background: rgba(12, 20, 38, 0.75);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.score-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.score-metric {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.score-metric span {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.score-metric strong {
+  font-size: 0.95rem;
+}
+
+.score-metric-total {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.hop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.hop-item {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: rgba(6, 11, 22, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hop-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.hop-num {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hop-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 1020px) {
+  .attack-path-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .score-breakdown-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phase 5 Change Analysis Page */
+.plan-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.plan-controls-row {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.file-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px dashed rgba(56, 189, 248, 0.5);
+  background: var(--bg-surface-elevated);
+  color: var(--accent-cyan);
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.file-upload-btn:hover {
+  background: var(--bg-hover);
+}
+
+.baseline-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.baseline-select {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 0.48rem 0.7rem;
+  font-size: 0.83rem;
+}
+
+.plan-textarea {
+  width: 100%;
+  background: #060b16;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8rem;
+  resize: vertical;
+}
+
+.plan-textarea:focus {
+  outline: none;
+  border-color: var(--accent-cyan);
+}
+
+.decision-banner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+  border: 1px solid;
+}
+
+.decision-allow {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #bbf7d0;
+}
+
+.decision-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.decision-block {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.decision-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.delta-positive {
+  color: #f87171;
+}
+
+.delta-negative {
+  color: #4ade80;
+}
+
+.action-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.action-added {
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ade80;
+}
+
+.action-modified {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent-cyan);
+}
+
+.action-replaced {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+}
+
+.action-deleted {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+
+.action-noop {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-secondary);
+}
+
+.diff-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.diff-group h4 {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: var(--accent-cyan);
+}

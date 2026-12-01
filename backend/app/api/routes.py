@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends
 
+from app.api.v1 import changes as v1_changes
 from app.api.v1 import inventory as v1_inventory
 from app.api.v1 import security as v1_security
 from app.api.v1 import system as v1_system
@@ -38,4 +39,5 @@ def build_v1_router() -> APIRouter:
     v1_router.include_router(v1_system.router)
     v1_router.include_router(v1_inventory.router)
     v1_router.include_router(v1_security.router)
+    v1_router.include_router(v1_changes.router)
     return v1_router

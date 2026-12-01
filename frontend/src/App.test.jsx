@@ -89,6 +89,18 @@ describe("App GCP Inventory integration", () => {
       permission_gaps: [],
       findings: [],
     });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 2,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
     const invSpy = vi
       .spyOn(api, "fetchInventory")
       .mockResolvedValueOnce(initialInventory)
@@ -155,6 +167,18 @@ describe("App GCP Inventory integration", () => {
       severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
       permission_gaps: [],
       findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 0,
+      iam_policies_analyzed: 0,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
     });
 
     const invSpy = vi
@@ -248,6 +272,18 @@ describe("App GCP Inventory integration", () => {
       locations: ["global"],
       resources: [],
     });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
 
     const secSpy = vi
       .spyOn(api, "fetchSecurityFindings")
@@ -333,5 +369,332 @@ describe("App GCP Inventory integration", () => {
       await screen.findByText(/Security Scan Failed \(gcp_permission_denied\)/i)
     ).toBeInTheDocument();
     expect(screen.queryByText("MOCK MODE")).not.toBeInTheDocument();
+  });
+
+  it("renders Attack Paths page with SVG graph, score breakdown, empty, refresh, and error states", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 1",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      total_resource_count: 1,
+      resource_types: ["cloudresourcemanager.googleapis.com/Project"],
+      resource_names: ["//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413"],
+      locations: ["global"],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+
+    const apSpy = vi
+      .spyOn(api, "fetchAttackPaths")
+      .mockResolvedValueOnce({
+        project_id: "cloudguardchange-516413",
+        mode: "real",
+        analysis_timestamp: "2026-12-01T18:05:00Z",
+        resources_analyzed: 26,
+        iam_policies_analyzed: 1,
+        classification_counts: { CONFIRMED: 0, POTENTIAL: 1, INCOMPLETE: 0 },
+        severity_counts: { CRITICAL: 0, HIGH: 1, MEDIUM: 0, LOW: 0, INFO: 0 },
+        permission_gaps: [],
+        graph: {
+          node_count: 3,
+          edge_count: 2,
+          nodes: [
+            { id: "principal:user:yuguhatwar@gmail.com", label: "user:yuguhatwar@gmail.com", node_type: "PRINCIPAL", asset_type: null, metadata: {} },
+            { id: "role:roles/owner", label: "roles/owner", node_type: "ROLE", asset_type: null, metadata: {} },
+            { id: "resource://cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413", label: "CloudGuardChange", node_type: "RESOURCE", asset_type: "cloudresourcemanager.googleapis.com/Project", metadata: {} },
+          ],
+          edges: [
+            { id: "e1", source: "principal:user:yuguhatwar@gmail.com", target: "role:roles/owner", relation: "ASSIGNED_ROLE", verified: true, evidence: {}, missing_evidence: [] },
+            { id: "e2", source: "role:roles/owner", target: "resource://cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413", relation: "GRANTS_ACCESS_TO", verified: true, evidence: {}, missing_evidence: [] },
+          ],
+        },
+        attack_paths: [
+          {
+            path_id: "CCG-AP-001",
+            title: "Compromised Identity (user:yuguhatwar@gmail.com) to roles/owner Access",
+            scenario_type: "COMPROMISED_IDENTITY_TO_PRIVILEGED_ROLE",
+            classification: "POTENTIAL",
+            severity: "HIGH",
+            risk_score: 68,
+            score_breakdown: { exposure: 10, privilege: 30, reachability: 8, impact: 20, total: 68 },
+            entry_point: "user:yuguhatwar@gmail.com",
+            target_resource: "//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413",
+            affected_resources: ["user:yuguhatwar@gmail.com", "//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413"],
+            node_sequence: [
+              "principal:user:yuguhatwar@gmail.com",
+              "role:roles/owner",
+              "resource://cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413",
+            ],
+            steps: [
+              {
+                step_number: 1,
+                source: "principal:user:yuguhatwar@gmail.com",
+                target: "role:roles/owner",
+                relation: "ASSIGNED_ROLE",
+                verified: true,
+                description: "Principal user:yuguhatwar@gmail.com is bound to roles/owner",
+                evidence: { member: "user:yuguhatwar@gmail.com", role: "roles/owner" },
+              },
+            ],
+            missing_evidence: [],
+            explanation: "Classified as POTENTIAL because exploitation depends on identity compromise.",
+            remediation: "Replace primitive role roles/owner with scoped predefined roles.",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        project_id: "cloudguardchange-516413",
+        mode: "real",
+        analysis_timestamp: "2026-12-01T18:06:00Z",
+        resources_analyzed: 26,
+        iam_policies_analyzed: 1,
+        classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+        severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+        permission_gaps: [],
+        graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+        attack_paths: [],
+      })
+      .mockRejectedValueOnce({
+        response: {
+          status: 503,
+          data: {
+            error: "gcp_authentication_error",
+            detail: "ADC credentials expired.",
+          },
+        },
+      });
+
+    render(<App />);
+    const apNav = await screen.findByRole("button", { name: /Attack Paths/i });
+    fireEvent.click(apNav);
+
+    expect(
+      await screen.findByRole("img", { name: /NetworkX attack path directed graph/i })
+    ).toBeInTheDocument();
+    expect(screen.getAllByText("CCG-AP-001").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("68 / 100").length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText(/Classified as POTENTIAL because exploitation depends on identity compromise/i)
+    ).toBeInTheDocument();
+
+    // Refresh -> empty state
+    fireEvent.click(screen.getByRole("button", { name: /Refresh Attack Paths/i }));
+    await waitFor(() => expect(apSpy).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/No confirmed, potential, or incomplete attack paths detected/i)
+    ).toBeInTheDocument();
+
+    // Refresh -> error state (no mock fallback)
+    fireEvent.click(screen.getByRole("button", { name: /Refresh Attack Paths/i }));
+    await waitFor(() => expect(apSpy).toHaveBeenCalledTimes(3));
+    expect(
+      await screen.findByText(/Attack-Path Analysis Failed \(gcp_authentication_error\)/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("MOCK MODE")).not.toBeInTheDocument();
+  });
+
+  it("renders Change Analysis page, submits plan JSON, shows BLOCK/ALLOW decisions and API error", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 1",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      total_resource_count: 1,
+      resource_types: ["cloudresourcemanager.googleapis.com/Project"],
+      resource_names: ["//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413"],
+      locations: ["global"],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+
+    const analyzeSpy = vi
+      .spyOn(api, "analyzeTerraformPlan")
+      .mockResolvedValueOnce({
+        analysis_id: "an-1",
+        project_id: "test-project",
+        baseline_mode: "plan_only",
+        baseline_source_label: "terraform_prior_state",
+        analysis_timestamp: "2026-12-01T18:25:00Z",
+        terraform_version: "1.9.5",
+        format_version: "1.2",
+        resource_changes: [
+          {
+            address: "google_compute_firewall.allow_ssh",
+            resource_type: "google_compute_firewall",
+            name: "allow_ssh",
+            action: "ADDED",
+            asset_type: "compute.googleapis.com/Firewall",
+            resource_id: "//compute.googleapis.com/projects/test-project/global/firewalls/allow-ssh",
+            before: null,
+            after: { name: "allow-ssh" },
+            unknown_fields: ["source_ranges"],
+            sensitive_fields: ["after.private_key"],
+          },
+        ],
+        before_finding_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+        after_finding_counts: { CRITICAL: 1, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+        finding_diff: {
+          introduced: [
+            {
+              rule_id: "CCG-NET-001",
+              title: "Public Ingress Firewall Exposes Sensitive or All Ports",
+              category: "NETWORK",
+              severity: "CRITICAL",
+              status: "CONFIRMED",
+              risk_classification: "DIRECT_EXPOSURE",
+              affected_resource: "//compute.googleapis.com/projects/test-project/global/firewalls/allow-ssh",
+              asset_type: "compute.googleapis.com/Firewall",
+              evidence: {},
+              explanation: "Allows 0.0.0.0/0 on port 22.",
+              remediation: "Restrict source_ranges.",
+            },
+          ],
+          resolved: [],
+          persisting: [],
+          new_insufficient_data: [],
+        },
+        before_path_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+        after_path_counts: { CONFIRMED: 1, POTENTIAL: 0, INCOMPLETE: 0 },
+        attack_path_diff: {
+          new_paths: [
+            {
+              path_id: "CCG-AP-001",
+              title: "Public Ingress to Exposed VM bastion-1 to roles/editor",
+              scenario_type: "PUBLIC_INGRESS_TO_VM_TO_IAM",
+              classification: "CONFIRMED",
+              severity: "CRITICAL",
+              risk_score: 94,
+              score_breakdown: { exposure: 30, privilege: 30, reachability: 14, impact: 20, total: 94 },
+              entry_point: "exposure:internet",
+              target_resource: "//cloudresourcemanager.googleapis.com/projects/test-project",
+              affected_resources: [],
+              node_sequence: [],
+              steps: [],
+              missing_evidence: [],
+              explanation: "Verified path.",
+              remediation: "Restrict firewall.",
+            },
+          ],
+          worsened_paths: [],
+          resolved_paths: [],
+          unchanged_paths: [],
+        },
+        after_graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+        risk_comparison: {
+          before_peak_path_score: null,
+          after_peak_path_score: 94,
+          before_risk_index: 0,
+          after_risk_index: 72,
+          risk_delta: 72,
+          drivers: [],
+        },
+        policy_decision: {
+          decision: "BLOCK",
+          should_block: true,
+          summary: "BLOCK: Plan violates critical deployment security policies and must not be deployed.",
+          triggered_policies: [
+            {
+              policy_id: "CCG-POL-BLOCK-001",
+              decision: "BLOCK",
+              threshold: "policy_block_on_new_critical_finding = true",
+              observed_value: "1 new CRITICAL finding(s)",
+              reason: "Plan introduces confirmed CRITICAL security misconfiguration(s).",
+              evidence: {},
+            },
+          ],
+        },
+        permission_gaps: [],
+        warnings: [],
+      })
+      .mockRejectedValueOnce({
+        response: {
+          status: 503,
+          data: {
+            error: "gcp_authentication_error",
+            detail: "ADC credentials missing.",
+          },
+        },
+      });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Change Analysis/i }));
+
+    expect(
+      await screen.findByText(/Upload or paste a/i)
+    ).toBeInTheDocument();
+
+    const textarea = screen.getByLabelText(/Terraform plan JSON input/i);
+    fireEvent.change(textarea, {
+      target: { value: JSON.stringify({ resource_changes: [] }) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Analyze Plan/i }));
+
+    await waitFor(() => expect(analyzeSpy).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/Policy Decision: BLOCK/i)).toBeInTheDocument();
+    expect(screen.getByText("+72")).toBeInTheDocument();
+    expect(screen.getByText("google_compute_firewall.allow_ssh")).toBeInTheDocument();
+    expect(screen.getByText(/1 Sensitive Redacted/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 Unknown/i)).toBeInTheDocument();
+    expect(screen.getByText("CCG-POL-BLOCK-001")).toBeInTheDocument();
+
+    // Error state on second submission (no mock fallback)
+    fireEvent.click(screen.getByRole("button", { name: /Analyze Plan/i }));
+    await waitFor(() => expect(analyzeSpy).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/Change Analysis Failed \(gcp_authentication_error\)/i)
+    ).toBeInTheDocument();
   });
 });

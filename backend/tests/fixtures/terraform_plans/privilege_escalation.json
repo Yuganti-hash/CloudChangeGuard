@@ -1,0 +1,30 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "prior_state": {
+    "values": {
+      "root_module": {
+        "resources": []
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_project_iam_member.temp_owner",
+      "type": "google_project_iam_member",
+      "name": "temp_owner",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "project": "test-project",
+          "role": "roles/owner",
+          "member": "user:contractor@example.com"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ]
+}

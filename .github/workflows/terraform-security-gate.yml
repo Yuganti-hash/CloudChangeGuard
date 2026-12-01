@@ -1,0 +1,88 @@
+name: CloudChangeGuard Terraform Security Gate
+
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - "backend/app/services/**"
+  workflow_dispatch:
+    inputs:
+      plan_fixture:
+        description: "Optional path to a Terraform plan JSON fixture for dry-run evaluation"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  security-gate:
+    name: Evaluate Terraform Plan (Read-Only Gate)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Set up Terraform CLI (Plan-Only)
+        if: inputs.plan_fixture == ''
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Generate Terraform Plan JSON (No Apply / No Destroy)
+        if: inputs.plan_fixture == ''
+        working-directory: terraform
+        run: |
+          if ls *.tf >/dev/null 2>&1; then
+            terraform init -backend=false
+            terraform validate
+            terraform plan -input=false -out=tfplan
+            terraform show -json tfplan > ../plan.json
+          else
+            echo "No .tf files present in terraform/; skipping terraform plan generation."
+          fi
+
+      - name: Run CloudChangeGuard Policy Gate
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: |
+          PLAN_FILE=""
+          if [ -n "${{ inputs.plan_fixture }}" ]; then
+            PLAN_FILE="../${{ inputs.plan_fixture }}"
+          elif [ -f "../plan.json" ]; then
+            PLAN_FILE="../plan.json"
+          fi
+
+          if [ -z "$PLAN_FILE" ]; then
+            echo "No Terraform plan JSON found to evaluate; exiting cleanly."
+            exit 0
+          fi
+
+          # Fails with exit code 1 if policy decision is BLOCK.
+          python -m app.cli.evaluate_plan \
+            --plan "$PLAN_FILE" \
+            --baseline-mode plan_only \
+            --summary-out "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # HUMAN APPROVAL BOUNDARY
+  # ---------------------------------------------------------------------------
+  # CloudChangeGuard intentionally DOES NOT include an automatic `terraform apply`
+  # or `terraform destroy` job. Any future deployment workflow must:
+  #   1. Depend on `needs: security-gate` so BLOCK prevents progression.
+  #   2. Target a protected GitHub Environment (e.g., `environment: production`)
+  #      configured with Required Reviewers for explicit human approval.
+  # ---------------------------------------------------------------------------

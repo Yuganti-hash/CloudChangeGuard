@@ -1,0 +1,70 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "prior_state": {
+    "values": {
+      "root_module": {
+        "resources": [
+          {
+            "address": "google_compute_instance.bastion",
+            "type": "google_compute_instance",
+            "name": "bastion",
+            "values": {
+              "project": "test-project",
+              "name": "bastion-1",
+              "zone": "us-central1-a",
+              "tags": ["web-ssh"],
+              "network_interface": [
+                {
+                  "network": "default",
+                  "access_config": [{ "nat_ip": "34.10.20.30" }]
+                }
+              ],
+              "service_account": [
+                {
+                  "email": "app-vm@test-project.iam.gserviceaccount.com",
+                  "scopes": ["https://www.googleapis.com/auth/cloud-platform"]
+                }
+              ]
+            }
+          },
+          {
+            "address": "google_project_iam_member.vm_editor",
+            "type": "google_project_iam_member",
+            "name": "vm_editor",
+            "values": {
+              "project": "test-project",
+              "role": "roles/editor",
+              "member": "serviceAccount:app-vm@test-project.iam.gserviceaccount.com"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_compute_firewall.allow_ssh_world",
+      "type": "google_compute_firewall",
+      "name": "allow_ssh_world",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "project": "test-project",
+          "name": "allow-ssh-world",
+          "network": "default",
+          "direction": "INGRESS",
+          "priority": 1000,
+          "disabled": false,
+          "source_ranges": ["0.0.0.0/0"],
+          "target_tags": ["web-ssh"],
+          "allow": [{ "protocol": "tcp", "ports": ["22"] }]
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    }
+  ]
+}

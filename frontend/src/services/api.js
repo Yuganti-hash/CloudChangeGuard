@@ -39,6 +39,24 @@ export async function fetchSecurityFindings() {
   return response.data;
 }
 
+export async function fetchAttackPaths() {
+  const response = await apiClient.get("/api/v1/security/attack-paths");
+  return response.data;
+}
+
+export async function analyzeTerraformPlan(plan, baselineMode = "gcp") {
+  const response = await apiClient.post("/api/v1/changes/analyze", {
+    plan,
+    baseline_mode: baselineMode,
+  });
+  return response.data;
+}
+
+export async function fetchLatestChangeAnalysis() {
+  const response = await apiClient.get("/api/v1/changes/latest");
+  return response.data;
+}
+
 export function extractApiErrorMessage(error, fallbackMessage) {
   if (error?.response?.data?.detail) {
     const detail = error.response.data.detail;

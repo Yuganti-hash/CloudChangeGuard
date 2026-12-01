@@ -1,0 +1,55 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "prior_state": {
+    "values": {
+      "root_module": {
+        "resources": []
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_compute_firewall.dynamic_fw",
+      "type": "google_compute_firewall",
+      "name": "dynamic_fw",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "project": "test-project",
+          "name": "dynamic-fw",
+          "network": "default",
+          "direction": "INGRESS",
+          "priority": 1000,
+          "disabled": false,
+          "allow": [{ "protocol": "tcp", "ports": ["443"] }]
+        },
+        "after_unknown": {
+          "source_ranges": true
+        },
+        "before_sensitive": {},
+        "after_sensitive": {}
+      }
+    },
+    {
+      "address": "google_service_account_key.deploy_key",
+      "type": "google_service_account_key",
+      "name": "deploy_key",
+      "change": {
+        "actions": ["create"],
+        "before": null,
+        "after": {
+          "service_account_id": "projects/test-project/serviceAccounts/deployer@test-project.iam.gserviceaccount.com",
+          "key_algorithm": "KEY_ALG_RSA_2048",
+          "private_key": "SUPER-SECRET-PRIVATE-KEY-DO-NOT-LEAK"
+        },
+        "after_unknown": {},
+        "before_sensitive": {},
+        "after_sensitive": {
+          "private_key": true
+        }
+      }
+    }
+  ]
+}

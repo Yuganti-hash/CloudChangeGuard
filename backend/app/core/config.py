@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     gcp_project_id: str = ""
     gcp_inventory_mode: str = "real"
+    policy_block_on_new_critical_finding: bool = True
+    policy_block_min_new_confirmed_path_score: int = 80
+    policy_warn_min_path_score: int = 40
+    policy_block_on_risk_delta: int = 30
+    max_terraform_plan_bytes: int = 2_097_152
 
     model_config = SettingsConfigDict(
         env_file=".env",

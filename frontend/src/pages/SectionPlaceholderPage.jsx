@@ -2,28 +2,6 @@ import React from "react";
 import { Clock, Info } from "lucide-react";
 
 const SECTION_DETAILS = {
-  "change-analysis": {
-    title: "Change Analysis",
-    phase: "Phase 3 & Phase 4 — Terraform Plan Diff",
-    summary:
-      "Inspect proposed Terraform JSON plans and compare baseline cloud configurations against planned infrastructure changes.",
-    plannedCapabilities: [
-      "Terraform plan JSON ingestion (read-only analysis only)",
-      "Attribute-level diff of IAM, network, and storage modifications",
-      "Pre-deployment blast-radius preview",
-    ],
-  },
-  "attack-paths": {
-    title: "Attack Paths",
-    phase: "Phase 5 — Graph & Attack-Path Modeling",
-    summary:
-      "NetworkX-powered graph modeling to uncover multi-step lateral movement and privilege escalation chains.",
-    plannedCapabilities: [
-      "Directed infrastructure and identity graph construction",
-      "Shortest-path and exposure-path detection across changed nodes",
-      "Interactive graph visualization of newly introduced attack routes",
-    ],
-  },
   recommendations: {
     title: "Recommendations",
     phase: "Phase 5 & Phase 6 — Remediation Guidance",
