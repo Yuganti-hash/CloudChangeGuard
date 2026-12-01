@@ -1,0 +1,415 @@
+"""Settings, runtime security-policy overrides, and connection verification service."""
+
+from datetime import datetime, timezone
+from pathlib import Path
+import shutil
+from threading import Lock
+from typing import Dict, Optional
+
+from app.core.config import Settings
+from app.core.exceptions import GCPInventoryError
+from app.schemas.settings import (
+    CloudProviderConfigInfo,
+    ConnectionTestResponse,
+    IntegrationReadinessItem,
+    RiskAnalysisInfo,
+    ScanOperationStatus,
+    SecurityPoliciesUpdateResponse,
+    SecurityPolicySettings,
+    SettingsOverviewResponse,
+)
+from app.services.gcp_inventory_service import collect_project_inventory
+
+_STATE_LOCK = Lock()
+_RUNTIME_POLICY_OVERRIDES: Optional[SecurityPolicySettings] = None
+_LAST_CONNECTION_CHECK: Optional[ConnectionTestResponse] = None
+_SCAN_TRACKER: Dict[str, Dict[str, Optional[str]]] = {}
+
+PERSISTENCE_NOTE = (
+    "Security policy updates are stored in backend memory and apply immediately to all "
+    "subsequent API Terraform change analyses in this running server process. They reset "
+    "when the backend restarts, do not overwrite .env or credentials, and do not affect "
+    "separate CLI process invocations unless configured via environment variables."
+)
+
+
+def clear_runtime_settings_state() -> None:
+    """Reset runtime policy overrides, connection state, and scan history (for tests)."""
+    global _RUNTIME_POLICY_OVERRIDES, _LAST_CONNECTION_CHECK
+    with _STATE_LOCK:
+        _RUNTIME_POLICY_OVERRIDES = None
+        _LAST_CONNECTION_CHECK = None
+        _SCAN_TRACKER.clear()
+
+
+def record_scan_execution(
+    operation_id: str,
+    status: str,
+    timestamp: Optional[datetime] = None,
+    detail: Optional[str] = None,
+) -> None:
+    """Record actual execution status for a scan operation without fabricating runs."""
+    ts = (timestamp or datetime.now(timezone.utc)).isoformat()
+    with _STATE_LOCK:
+        prev = _SCAN_TRACKER.get(operation_id, {})
+        last_success = ts if status == "succeeded" else prev.get("last_successful_execution")
+        _SCAN_TRACKER[operation_id] = {
+            "last_successful_execution": last_success,
+            "current_status": status,
+            "detail": detail,
+        }
+
+
+def extract_default_policies(settings: Settings) -> SecurityPolicySettings:
+    """Extract baseline SecurityPolicySettings from Settings/environment defaults."""
+    return SecurityPolicySettings(
+        policy_block_on_new_critical_finding=settings.policy_block_on_new_critical_finding,
+        policy_block_on_risk_delta=settings.policy_block_on_risk_delta,
+        policy_block_on_confirmed_path_score=settings.policy_block_min_new_confirmed_path_score,
+        policy_warn_on_noncritical_finding=settings.policy_warn_on_noncritical_finding,
+        policy_warn_on_incomplete_data=settings.policy_warn_on_incomplete_data,
+        policy_warn_min_path_score=settings.policy_warn_min_path_score,
+    )
+
+
+def get_effective_settings(base_settings: Settings) -> Settings:
+    """Return Settings merged with any active in-memory runtime policy overrides."""
+    with _STATE_LOCK:
+        overrides = _RUNTIME_POLICY_OVERRIDES
+
+    if overrides is None:
+        return base_settings
+
+    return base_settings.model_copy(
+        update={
+            "policy_block_on_new_critical_finding": overrides.policy_block_on_new_critical_finding,
+            "policy_block_on_risk_delta": overrides.policy_block_on_risk_delta,
+            "policy_block_min_new_confirmed_path_score": overrides.policy_block_on_confirmed_path_score,
+            "policy_warn_on_noncritical_finding": overrides.policy_warn_on_noncritical_finding,
+            "policy_warn_on_incomplete_data": overrides.policy_warn_on_incomplete_data,
+            "policy_warn_min_path_score": overrides.policy_warn_min_path_score,
+        }
+    )
+
+
+def update_runtime_security_policies(
+    base_settings: Settings,
+    new_policies: SecurityPolicySettings,
+) -> SecurityPoliciesUpdateResponse:
+    """Validate and save security policy thresholds in runtime memory."""
+    global _RUNTIME_POLICY_OVERRIDES
+    defaults = extract_default_policies(base_settings)
+    with _STATE_LOCK:
+        if new_policies == defaults:
+            _RUNTIME_POLICY_OVERRIDES = None
+            modified = False
+        else:
+            _RUNTIME_POLICY_OVERRIDES = new_policies
+            modified = True
+
+    return SecurityPoliciesUpdateResponse(
+        message="Security policy thresholds updated for subsequent API change analyses.",
+        is_modified_from_defaults=modified,
+        persistence_mode="in_memory_runtime",
+        persistence_note=PERSISTENCE_NOTE,
+        security_policies=new_policies,
+        default_security_policies=defaults,
+    )
+
+
+def reset_runtime_security_policies(
+    base_settings: Settings,
+) -> SecurityPoliciesUpdateResponse:
+    """Restore default security policy thresholds from environment configuration."""
+    global _RUNTIME_POLICY_OVERRIDES
+    defaults = extract_default_policies(base_settings)
+    with _STATE_LOCK:
+        _RUNTIME_POLICY_OVERRIDES = None
+
+    return SecurityPoliciesUpdateResponse(
+        message="Security policy thresholds restored to configured defaults.",
+        is_modified_from_defaults=False,
+        persistence_mode="in_memory_runtime",
+        persistence_note=PERSISTENCE_NOTE,
+        security_policies=defaults,
+        default_security_policies=defaults,
+    )
+
+
+def test_gcp_connection(settings: Settings) -> ConnectionTestResponse:
+    """Verify read-only GCP inventory connectivity and distinguish failure types."""
+    global _LAST_CONNECTION_CHECK
+    mode = settings.gcp_inventory_mode.strip().lower()
+    project_id = settings.gcp_project_id.strip() or None
+    auth_method = (
+        "Windows Application Default Credentials (ADC)"
+        if mode == "real"
+        else "Explicit Mock Mode (Offline)"
+    )
+    checked_at = datetime.now(timezone.utc)
+
+    try:
+        inventory = collect_project_inventory(settings=settings)
+        record_scan_execution(
+            "gcp_inventory",
+            status="succeeded",
+            timestamp=inventory.collection_timestamp,
+            detail=f"Collected {inventory.total_resource_count} resource(s)",
+        )
+        result = ConnectionTestResponse(
+            connection_status="connected" if mode == "real" else "mock_mode",
+            gcp_project_id=inventory.project_id,
+            inventory_mode=inventory.mode,
+            authentication_method=auth_method,
+            checked_at=checked_at,
+            resource_count_observed=inventory.total_resource_count,
+            message=(
+                f"Connected to GCP Cloud Asset Inventory for '{inventory.project_id}' "
+                f"({inventory.total_resource_count} resource(s) observed)."
+                if mode == "real"
+                else f"Mock mode active for '{inventory.project_id}' (real GCP not queried)."
+            ),
+            error_code=None,
+        )
+    except GCPInventoryError as exc:
+        record_scan_execution(
+            "gcp_inventory",
+            status="failed",
+            timestamp=checked_at,
+            detail=exc.detail,
+        )
+        if exc.error_code == "gcp_permission_denied":
+            conn_status = "permission_error"
+        else:
+            conn_status = "disconnected"
+        result = ConnectionTestResponse(
+            connection_status=conn_status,
+            gcp_project_id=project_id,
+            inventory_mode=mode,
+            authentication_method=auth_method,
+            checked_at=checked_at,
+            resource_count_observed=None,
+            message=exc.detail,
+            error_code=exc.error_code,
+        )
+
+    with _STATE_LOCK:
+        _LAST_CONNECTION_CHECK = result
+    return result
+
+
+def _build_risk_analysis_info() -> RiskAnalysisInfo:
+    return RiskAnalysisInfo(
+        editable=False,
+        risk_index_formula=(
+            "Sum of confirmed finding severity weights + round(0.5 * attack_path.risk_score) "
+            "for CONFIRMED and POTENTIAL attack paths."
+        ),
+        finding_severity_weights={
+            "CRITICAL": 25,
+            "HIGH": 15,
+            "MEDIUM": 8,
+            "LOW": 3,
+            "INFO": 0,
+        },
+        attack_path_score_components={
+            "exposure": "0-30 (public internet / external access / principal compromise)",
+            "privilege": "0-30 (primitive roles / admin roles / scoped permissions)",
+            "reachability": "0-20 (hop count and directness)",
+            "impact": "0-20 (project-wide vs storage/compute vs single resource)",
+            "total": "0-100 (capped sum; None for INCOMPLETE paths)",
+        },
+        severity_definitions={
+            "CRITICAL": "Score 80-100 or direct unauthenticated/public exposure (e.g., allUsers IAM, 0.0.0.0/0 SSH/RDP).",
+            "HIGH": "Score 60-79 or compound exposure/privilege risk (e.g., public VM + broad scope, project owner path).",
+            "MEDIUM": "Score 35-59 or hygiene/hardening gaps (e.g., primitive IAM role, user-managed SA key, bucket hardening).",
+            "LOW": "Score 1-34 or architectural hygiene observations (e.g., default VPC network present).",
+            "INFO": "Score 0 or INSUFFICIENT_DATA / INCOMPLETE checks lacking required verification evidence.",
+        },
+        unknown_terraform_handling=(
+            "Attributes flagged in Terraform 'after_unknown' omit speculative values during plan mapping, "
+            "triggering INSUFFICIENT_DATA findings, INCOMPLETE paths, and WARN policy alerts."
+        ),
+        insufficient_evidence_handling=(
+            "Missing Cloud Asset Inventory attributes or read-only IAM permission gaps produce "
+            "INSUFFICIENT_DATA findings or INCOMPLETE attack paths rather than fabricated vulnerabilities."
+        ),
+    )
+
+
+def _build_scan_operations(tracker: Dict[str, Dict[str, Optional[str]]]) -> list[ScanOperationStatus]:
+    definitions = [
+        ("gcp_inventory", "GCP Inventory Scan", "/api/v1/inventory", "GET", True),
+        ("security_findings", "Security Findings Scan", "/api/v1/security/findings", "GET", True),
+        ("attack_paths", "Attack-Path Analysis", "/api/v1/security/attack-paths", "GET", True),
+        ("change_analysis", "Terraform Plan Analysis", "/api/v1/changes/analyze", "POST", False),
+    ]
+    items: list[ScanOperationStatus] = []
+    for op_id, name, endpoint, method, supports_refresh in definitions:
+        rec = tracker.get(op_id, {})
+        last_ts_raw = rec.get("last_successful_execution")
+        last_ts = datetime.fromisoformat(last_ts_raw) if last_ts_raw else None
+        items.append(
+            ScanOperationStatus(
+                operation_id=op_id,
+                name=name,
+                endpoint=endpoint,
+                method=method,
+                availability="available",
+                supports_manual_refresh=supports_refresh,
+                last_successful_execution=last_ts,
+                current_status=rec.get("current_status") or "never_run",
+                detail=rec.get("detail"),
+            )
+        )
+    return items
+
+
+def _build_integration_readiness(
+    settings: Settings,
+    last_conn: Optional[ConnectionTestResponse],
+    inv_tracker: Dict[str, Optional[str]],
+) -> list[IntegrationReadinessItem]:
+    mode = settings.gcp_inventory_mode.strip().lower()
+    project_id = settings.gcp_project_id.strip()
+
+    if last_conn is not None:
+        gcp_status = last_conn.connection_status
+        gcp_ready = gcp_status == "connected"
+        gcp_detail = last_conn.message
+    elif inv_tracker.get("current_status") == "succeeded":
+        gcp_status = "connected" if mode == "real" else "mock_mode"
+        gcp_ready = mode == "real"
+        gcp_detail = inv_tracker.get("detail") or "Inventory scan succeeded."
+    elif inv_tracker.get("current_status") == "failed":
+        gcp_status = "error"
+        gcp_ready = False
+        gcp_detail = inv_tracker.get("detail") or "Last inventory scan failed."
+    else:
+        gcp_status = "configured_untested" if (mode == "real" and project_id) else "not_configured"
+        gcp_ready = False
+        gcp_detail = (
+            "GCP project and ADC mode configured; run Test Connection to verify live access."
+            if mode == "real" and project_id
+            else "GCP real mode not active or GCP_PROJECT_ID unset."
+        )
+
+    terraform_path = shutil.which("terraform")
+    workflow_path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "terraform-security-gate.yml"
+    workflow_exists = workflow_path.is_file()
+
+    return [
+        IntegrationReadinessItem(
+            integration_id="gcp",
+            name="Google Cloud Platform",
+            status=gcp_status,
+            ready=gcp_ready,
+            detail=gcp_detail,
+            evidence={
+                "project_id": project_id or "unset",
+                "inventory_mode": mode,
+                "auth_method": "ADC" if mode == "real" else "mock",
+            },
+        ),
+        IntegrationReadinessItem(
+            integration_id="terraform",
+            name="Terraform",
+            status="plan_json_ready" if not terraform_path else "cli_and_plan_json_ready",
+            ready=True,
+            detail=(
+                f"Terraform CLI detected at {terraform_path}; plan JSON ingestion active."
+                if terraform_path
+                else "Terraform plan JSON ingestion is active; Terraform CLI binary is not on backend PATH."
+            ),
+            evidence={
+                "cli_detected": "yes" if terraform_path else "no",
+                "plan_parser": "POST /api/v1/changes/analyze",
+            },
+        ),
+        IntegrationReadinessItem(
+            integration_id="github_actions",
+            name="GitHub Actions",
+            status="workflow_defined_locally" if workflow_exists else "not_configured",
+            ready=False,
+            detail=(
+                "Workflow file .github/workflows/terraform-security-gate.yml exists locally, "
+                "but remote execution in a GitHub repository has not been verified from this backend."
+                if workflow_exists
+                else "No GitHub Actions workflow file found locally."
+            ),
+            evidence={
+                "workflow_file_present": "yes" if workflow_exists else "no",
+                "remote_run_verified": "no",
+            },
+        ),
+        IntegrationReadinessItem(
+            integration_id="backend_api",
+            name="Backend API",
+            status="connected",
+            ready=True,
+            detail=f"{settings.service_name} v{settings.app_version} is running locally.",
+            evidence={
+                "api_prefix": settings.api_v1_prefix,
+                "environment": settings.app_env,
+            },
+        ),
+    ]
+
+
+def get_settings_overview(base_settings: Settings) -> SettingsOverviewResponse:
+    """Return full Settings & Security Policy Configuration Centre snapshot."""
+    defaults = extract_default_policies(base_settings)
+    effective = get_effective_settings(base_settings)
+    active_policies = extract_default_policies(effective)
+
+    with _STATE_LOCK:
+        modified = _RUNTIME_POLICY_OVERRIDES is not None
+        last_conn = _LAST_CONNECTION_CHECK
+        tracker_copy = {k: dict(v) for k, v in _SCAN_TRACKER.items()}
+
+    inv_rec = tracker_copy.get("gcp_inventory", {})
+    last_inv_raw = inv_rec.get("last_successful_execution")
+    last_inv_ts = datetime.fromisoformat(last_inv_raw) if last_inv_raw else None
+
+    mode = base_settings.gcp_inventory_mode.strip().lower()
+    project_id = base_settings.gcp_project_id.strip() or None
+    auth_method = (
+        "Windows Application Default Credentials (ADC)"
+        if mode == "real"
+        else "Explicit Mock Mode (Offline)"
+    )
+
+    if last_conn is not None:
+        conn_status = last_conn.connection_status
+        status_detail = last_conn.message
+    elif inv_rec.get("current_status") == "succeeded":
+        conn_status = "connected" if mode == "real" else "mock_mode"
+        status_detail = inv_rec.get("detail") or "Latest inventory scan succeeded."
+    elif inv_rec.get("current_status") == "failed":
+        conn_status = "disconnected"
+        status_detail = inv_rec.get("detail") or "Latest inventory scan failed."
+    else:
+        conn_status = "untested"
+        status_detail = "Click Test Connection to verify live GCP Cloud Asset Inventory access."
+
+    cloud_info = CloudProviderConfigInfo(
+        gcp_project_id=project_id,
+        connection_status=conn_status,
+        authentication_method=auth_method,
+        inventory_mode=mode,
+        backend_service=base_settings.service_name,
+        last_successful_inventory_scan=last_inv_ts,
+        status_detail=status_detail,
+    )
+
+    return SettingsOverviewResponse(
+        cloud_provider=cloud_info,
+        security_policies=active_policies,
+        default_security_policies=defaults,
+        is_modified_from_defaults=modified,
+        persistence_mode="in_memory_runtime",
+        persistence_note=PERSISTENCE_NOTE,
+        risk_analysis=_build_risk_analysis_info(),
+        scan_operations=_build_scan_operations(tracker_copy),
+        integrations=_build_integration_readiness(base_settings, last_conn, inv_rec),
+    )

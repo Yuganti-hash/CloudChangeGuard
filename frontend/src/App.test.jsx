@@ -101,6 +101,59 @@ describe("App GCP Inventory integration", () => {
       graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
       attack_paths: [],
     });
+    vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      resources_scanned: 2,
+      iam_policies_scanned: 1,
+      summary: { total_recommendations: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, critical_count: 0, high_count: 0, medium_count: 0, low_count: 0, info_count: 0 },
+      status_tracking_note: "Session scan tracking.",
+      permission_gaps: [],
+      recommendations: [],
+    });
+    vi.spyOn(api, "fetchSettings").mockResolvedValue({
+      cloud_provider: {
+        cloud_provider: "Google Cloud Platform",
+        gcp_project_id: "cloudguardchange-516413",
+        connection_status: "untested",
+        authentication_method: "Windows Application Default Credentials (ADC)",
+        inventory_mode: "real",
+        backend_service: "CloudChangeGuard API",
+        last_successful_inventory_scan: null,
+        status_detail: "Untested",
+      },
+      security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      default_security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      is_modified_from_defaults: false,
+      persistence_mode: "in_memory_runtime",
+      persistence_note: "Resets on restart.",
+      risk_analysis: {
+        editable: false,
+        risk_index_formula: "Formula",
+        finding_severity_weights: {},
+        attack_path_score_components: {},
+        severity_definitions: {},
+        unknown_terraform_handling: "Unknown",
+        insufficient_evidence_handling: "Insufficient",
+      },
+      scan_operations: [],
+      integrations: [],
+    });
     const invSpy = vi
       .spyOn(api, "fetchInventory")
       .mockResolvedValueOnce(initialInventory)
@@ -179,6 +232,59 @@ describe("App GCP Inventory integration", () => {
       permission_gaps: [],
       graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
       attack_paths: [],
+    });
+    vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      resources_scanned: 0,
+      iam_policies_scanned: 0,
+      summary: { total_recommendations: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, critical_count: 0, high_count: 0, medium_count: 0, low_count: 0, info_count: 0 },
+      status_tracking_note: "Session scan tracking.",
+      permission_gaps: [],
+      recommendations: [],
+    });
+    vi.spyOn(api, "fetchSettings").mockResolvedValue({
+      cloud_provider: {
+        cloud_provider: "Google Cloud Platform",
+        gcp_project_id: "cloudguardchange-516413",
+        connection_status: "untested",
+        authentication_method: "ADC",
+        inventory_mode: "real",
+        backend_service: "CloudChangeGuard API",
+        last_successful_inventory_scan: null,
+        status_detail: "Untested",
+      },
+      security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      default_security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      is_modified_from_defaults: false,
+      persistence_mode: "in_memory_runtime",
+      persistence_note: "Resets on restart.",
+      risk_analysis: {
+        editable: false,
+        risk_index_formula: "Formula",
+        finding_severity_weights: {},
+        attack_path_score_components: {},
+        severity_definitions: {},
+        unknown_terraform_handling: "Unknown",
+        insufficient_evidence_handling: "Insufficient",
+      },
+      scan_operations: [],
+      integrations: [],
     });
 
     const invSpy = vi
@@ -283,6 +389,59 @@ describe("App GCP Inventory integration", () => {
       permission_gaps: [],
       graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
       attack_paths: [],
+    });
+    vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      summary: { total_recommendations: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, critical_count: 0, high_count: 0, medium_count: 0, low_count: 0, info_count: 0 },
+      status_tracking_note: "Session scan tracking.",
+      permission_gaps: [],
+      recommendations: [],
+    });
+    vi.spyOn(api, "fetchSettings").mockResolvedValue({
+      cloud_provider: {
+        cloud_provider: "Google Cloud Platform",
+        gcp_project_id: "cloudguardchange-516413",
+        connection_status: "untested",
+        authentication_method: "ADC",
+        inventory_mode: "real",
+        backend_service: "CloudChangeGuard API",
+        last_successful_inventory_scan: null,
+        status_detail: "Untested",
+      },
+      security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      default_security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      is_modified_from_defaults: false,
+      persistence_mode: "in_memory_runtime",
+      persistence_note: "Resets on restart.",
+      risk_analysis: {
+        editable: false,
+        risk_index_formula: "Formula",
+        finding_severity_weights: {},
+        attack_path_score_components: {},
+        severity_definitions: {},
+        unknown_terraform_handling: "Unknown",
+        insufficient_evidence_handling: "Insufficient",
+      },
+      scan_operations: [],
+      integrations: [],
     });
 
     const secSpy = vi
@@ -559,6 +718,59 @@ describe("App GCP Inventory integration", () => {
       graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
       attack_paths: [],
     });
+    vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      summary: { total_recommendations: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, critical_count: 0, high_count: 0, medium_count: 0, low_count: 0, info_count: 0 },
+      status_tracking_note: "Session scan tracking.",
+      permission_gaps: [],
+      recommendations: [],
+    });
+    vi.spyOn(api, "fetchSettings").mockResolvedValue({
+      cloud_provider: {
+        cloud_provider: "Google Cloud Platform",
+        gcp_project_id: "cloudguardchange-516413",
+        connection_status: "untested",
+        authentication_method: "ADC",
+        inventory_mode: "real",
+        backend_service: "CloudChangeGuard API",
+        last_successful_inventory_scan: null,
+        status_detail: "Untested",
+      },
+      security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      default_security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      is_modified_from_defaults: false,
+      persistence_mode: "in_memory_runtime",
+      persistence_note: "Resets on restart.",
+      risk_analysis: {
+        editable: false,
+        risk_index_formula: "Formula",
+        finding_severity_weights: {},
+        attack_path_score_components: {},
+        severity_definitions: {},
+        unknown_terraform_handling: "Unknown",
+        insufficient_evidence_handling: "Insufficient",
+      },
+      scan_operations: [],
+      integrations: [],
+    });
 
     const analyzeSpy = vi
       .spyOn(api, "analyzeTerraformPlan")
@@ -695,6 +907,444 @@ describe("App GCP Inventory integration", () => {
     await waitFor(() => expect(analyzeSpy).toHaveBeenCalledTimes(2));
     expect(
       await screen.findByText(/Change Analysis Failed \(gcp_authentication_error\)/i)
+    ).toBeInTheDocument();
+  });
+
+  it("renders Recommendations Centre with severity filters, search, Terraform copy, empty, and error states", async () => {
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, {
+      clipboard: { writeText: writeTextMock },
+    });
+
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 1",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      total_resource_count: 1,
+      resource_types: ["cloudresourcemanager.googleapis.com/Project"],
+      resource_names: ["//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413"],
+      locations: ["global"],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+
+    const recSpy = vi
+      .spyOn(api, "fetchRecommendations")
+      .mockResolvedValueOnce({
+        project_id: "cloudguardchange-516413",
+        mode: "real",
+        generated_at: "2026-12-02T00:10:00Z",
+        resources_scanned: 26,
+        iam_policies_scanned: 1,
+        summary: {
+          total_recommendations: 2,
+          open_count: 2,
+          in_progress_count: 0,
+          resolved_count: 0,
+          critical_count: 1,
+          high_count: 0,
+          medium_count: 1,
+          low_count: 0,
+          info_count: 0,
+        },
+        status_tracking_note: "Findings are marked RESOLVED only when confirmed absent on re-scan.",
+        permission_gaps: [],
+        recommendations: [
+          {
+            recommendation_id: "REC-CCG-NET-001-1",
+            finding_id: "CCG-NET-001",
+            title: "Restrict Public Firewall Ingress to Approved CIDRs or IAP",
+            severity: "CRITICAL",
+            finding_status: "CONFIRMED",
+            remediation_status: "OPEN",
+            category: "NETWORK",
+            affected_resource: "//compute.googleapis.com/projects/p/global/firewalls/open-ssh",
+            resource_type: "compute.googleapis.com/Firewall",
+            problem_explanation: "Ingress allows 0.0.0.0/0 on port 22.",
+            why_it_matters: "Exposes SSH directly to the internet.",
+            recommended_remediation: "Restrict source_ranges to approved admin CIDRs or IAP.",
+            expected_improvement: "Removes public SSH reachability.",
+            verification_instructions: ["Describe firewall rule read-only."],
+            missing_information: [],
+            terraform_example: {
+              resource_type: "google_compute_firewall",
+              hcl: 'resource "google_compute_firewall" "restricted_admin_ingress" {}',
+              placeholders: ["<APPROVED_ADMIN_CIDR>"],
+              review_notice: "Illustrative snippet only — review before use.",
+            },
+            evidence: {},
+            verified_resolved_at: null,
+          },
+          {
+            recommendation_id: "REC-CCG-IAM-002-1",
+            finding_id: "CCG-IAM-002",
+            title: "Replace Broad Primitive IAM Role with Least-Privilege Predefined Roles",
+            severity: "MEDIUM",
+            finding_status: "CONFIRMED",
+            remediation_status: "OPEN",
+            category: "IAM",
+            affected_resource: "//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413",
+            resource_type: "cloudresourcemanager.googleapis.com/Project",
+            problem_explanation: "Primitive role roles/owner assigned.",
+            why_it_matters: "Broad project-wide blast radius.",
+            recommended_remediation: "Replace roles/owner with scoped predefined roles.",
+            expected_improvement: "Enforces least privilege.",
+            verification_instructions: ["Inspect IAM policy."],
+            missing_information: [],
+            terraform_example: null,
+            evidence: {},
+            verified_resolved_at: null,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        project_id: "cloudguardchange-516413",
+        mode: "real",
+        generated_at: "2026-12-02T00:11:00Z",
+        resources_scanned: 26,
+        iam_policies_scanned: 1,
+        summary: {
+          total_recommendations: 0,
+          open_count: 0,
+          in_progress_count: 0,
+          resolved_count: 0,
+          critical_count: 0,
+          high_count: 0,
+          medium_count: 0,
+          low_count: 0,
+          info_count: 0,
+        },
+        status_tracking_note: "Findings are marked RESOLVED only when confirmed absent on re-scan.",
+        permission_gaps: [],
+        recommendations: [],
+      })
+      .mockRejectedValueOnce({
+        response: {
+          status: 503,
+          data: {
+            error: "gcp_authentication_error",
+            detail: "ADC credentials expired.",
+          },
+        },
+      });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Recommendations/i }));
+
+    expect(
+      await screen.findByText("Restrict Public Firewall Ingress to Approved CIDRs or IAP")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Replace Broad Primitive IAM Role with Least-Privilege Predefined Roles")
+    ).toBeInTheDocument();
+
+    // Test Terraform snippet copy
+    fireEvent.click(screen.getByRole("button", { name: /Copy Example/i }));
+    await waitFor(() =>
+      expect(writeTextMock).toHaveBeenCalledWith(
+        'resource "google_compute_firewall" "restricted_admin_ingress" {}'
+      )
+    );
+
+    // Test severity filter
+    fireEvent.click(screen.getByRole("button", { name: "CRITICAL" }));
+    expect(
+      screen.getByText("Restrict Public Firewall Ingress to Approved CIDRs or IAP")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Replace Broad Primitive IAM Role with Least-Privilege Predefined Roles")
+    ).not.toBeInTheDocument();
+
+    // Reset severity and test search
+    fireEvent.click(screen.getAllByRole("button", { name: "ALL" })[0]);
+    const searchInput = screen.getByPlaceholderText(
+      /Search finding ID, resource, or title/i
+    );
+    fireEvent.change(searchInput, { target: { value: "CCG-IAM-002" } });
+    expect(
+      screen.getByText("Replace Broad Primitive IAM Role with Least-Privilege Predefined Roles")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Restrict Public Firewall Ingress to Approved CIDRs or IAP")
+    ).not.toBeInTheDocument();
+
+    // Refresh -> empty state
+    fireEvent.change(searchInput, { target: { value: "" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Refresh Recommendations/i })
+    );
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/No open or resolved recommendations for project/i)
+    ).toBeInTheDocument();
+
+    // Refresh -> error state (no mock fallback)
+    fireEvent.click(
+      screen.getByRole("button", { name: /Refresh Recommendations/i })
+    );
+    await waitFor(() => expect(recSpy).toHaveBeenCalledTimes(3));
+    expect(
+      await screen.findByText(/Failed to Load Recommendations \(gcp_authentication_error\)/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("MOCK MODE")).not.toBeInTheDocument();
+  });
+
+  it("renders Settings Configuration Centre with policy validation, save, reset confirmation, connection test, and error states", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 1",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      total_resource_count: 1,
+      resource_types: ["cloudresourcemanager.googleapis.com/Project"],
+      resource_names: ["//cloudresourcemanager.googleapis.com/projects/cloudguardchange-516413"],
+      locations: ["global"],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+    vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      summary: { total_recommendations: 0, open_count: 0, in_progress_count: 0, resolved_count: 0, critical_count: 0, high_count: 0, medium_count: 0, low_count: 0, info_count: 0 },
+      status_tracking_note: "Session scan tracking.",
+      permission_gaps: [],
+      recommendations: [],
+    });
+
+    const baseSettingsPayload = {
+      cloud_provider: {
+        cloud_provider: "Google Cloud Platform",
+        gcp_project_id: "cloudguardchange-516413",
+        connection_status: "untested",
+        authentication_method: "Windows Application Default Credentials (ADC)",
+        inventory_mode: "real",
+        backend_service: "CloudChangeGuard API",
+        last_successful_inventory_scan: null,
+        status_detail: "Click Test Connection to verify live access.",
+      },
+      security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      default_security_policies: {
+        policy_block_on_new_critical_finding: true,
+        policy_block_on_risk_delta: 30,
+        policy_block_on_confirmed_path_score: 80,
+        policy_warn_on_noncritical_finding: true,
+        policy_warn_on_incomplete_data: true,
+        policy_warn_min_path_score: 40,
+      },
+      is_modified_from_defaults: false,
+      persistence_mode: "in_memory_runtime",
+      persistence_note: "Resets when the backend restarts.",
+      risk_analysis: {
+        editable: false,
+        risk_index_formula: "Sum of finding weights + round(0.5 * path score)",
+        finding_severity_weights: { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3, INFO: 0 },
+        attack_path_score_components: { exposure: "0-30", total: "0-100" },
+        severity_definitions: { CRITICAL: "80-100" },
+        unknown_terraform_handling: "Omitted unknown fields trigger INCOMPLETE.",
+        insufficient_evidence_handling: "Missing telemetry triggers INSUFFICIENT_DATA.",
+      },
+      scan_operations: [
+        {
+          operation_id: "gcp_inventory",
+          name: "GCP Inventory Scan",
+          endpoint: "/api/v1/inventory",
+          method: "GET",
+          availability: "available",
+          supports_manual_refresh: true,
+          last_successful_execution: null,
+          current_status: "never_run",
+          detail: null,
+        },
+      ],
+      integrations: [
+        {
+          integration_id: "github_actions",
+          name: "GitHub Actions",
+          status: "workflow_defined_locally",
+          ready: false,
+          detail: "Workflow file exists locally; remote execution not verified.",
+          evidence: { workflow_file_present: "yes", remote_run_verified: "no" },
+        },
+      ],
+    };
+
+    const settingsSpy = vi
+      .spyOn(api, "fetchSettings")
+      .mockResolvedValueOnce(baseSettingsPayload)
+      .mockResolvedValueOnce({
+        ...baseSettingsPayload,
+        is_modified_from_defaults: true,
+        security_policies: {
+          ...baseSettingsPayload.security_policies,
+          policy_block_on_risk_delta: 50,
+        },
+      })
+      .mockResolvedValueOnce(baseSettingsPayload)
+      .mockResolvedValueOnce({
+        ...baseSettingsPayload,
+        cloud_provider: {
+          ...baseSettingsPayload.cloud_provider,
+          connection_status: "connected",
+        },
+      })
+      .mockRejectedValueOnce({
+        response: {
+          status: 500,
+          data: { error: "internal_server_error", detail: "Settings backend offline." },
+        },
+      });
+
+    const saveSpy = vi
+      .spyOn(api, "updateSecurityPolicies")
+      .mockRejectedValueOnce({
+        response: { data: { detail: "Backend policy save error." } },
+      })
+      .mockResolvedValueOnce({
+        message: "Security policy thresholds updated for subsequent API change analyses.",
+      });
+
+    const resetSpy = vi.spyOn(api, "resetSecurityPolicies").mockResolvedValue({
+      message: "Security policy thresholds restored to configured defaults.",
+    });
+
+    const connSpy = vi.spyOn(api, "testCloudConnection").mockResolvedValue({
+      connection_status: "connected",
+      message: "Connected to GCP Cloud Asset Inventory (26 resources observed).",
+    });
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Settings/i }));
+
+    expect(
+      await screen.findByText("Security Configuration Centre")
+    ).toBeInTheDocument();
+    expect(screen.getByText("A. Cloud Provider Configuration")).toBeInTheDocument();
+    expect(screen.getByText("B. Security Policy Configuration")).toBeInTheDocument();
+    expect(screen.getByText("C. Risk Analysis Configuration")).toBeInTheDocument();
+    expect(screen.getByText("D. Scan Configuration")).toBeInTheDocument();
+    expect(screen.getByText("E. Integration Status")).toBeInTheDocument();
+
+    // Validation error when delta is out of bounds
+    const deltaInput = screen.getByLabelText("Risk Delta Block Threshold");
+    fireEvent.change(deltaInput, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    expect(
+      await screen.findByText(/Risk Delta block threshold must be an integer between 1 and 200/i)
+    ).toBeInTheDocument();
+
+    // Save failure state
+    fireEvent.change(deltaInput, { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    expect(
+      await screen.findByText(/Backend policy save error/i)
+    ).toBeInTheDocument();
+
+    // Save success state
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+    await waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/Security policy thresholds updated/i)
+    ).toBeInTheDocument();
+
+    // Reset confirmation dialog
+    fireEvent.click(screen.getByRole("button", { name: /Reset to Defaults/i }));
+    expect(
+      screen.getByRole("alertdialog", { name: /Confirm policy reset/i })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Reset/i }));
+    await waitFor(() => expect(resetSpy).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(/Security policy thresholds restored to configured defaults/i)
+    ).toBeInTheDocument();
+
+    // Test connection
+    fireEvent.click(screen.getByRole("button", { name: /Test Connection/i }));
+    await waitFor(() => expect(connSpy).toHaveBeenCalledTimes(1));
+    const connMatches = await screen.findAllByText(
+      /Connected to GCP Cloud Asset Inventory \(26 resources observed\)/i
+    );
+    expect(connMatches.length).toBeGreaterThanOrEqual(1);
+
+    // Settings load error state
+    fireEvent.click(screen.getByRole("button", { name: /Refresh Settings/i }));
+    await waitFor(() => expect(settingsSpy).toHaveBeenCalledTimes(5));
+    expect(
+      await screen.findByText(/Failed to Load Settings \(internal_server_error\)/i)
     ).toBeInTheDocument();
   });
 });

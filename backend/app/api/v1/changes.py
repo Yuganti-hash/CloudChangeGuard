@@ -17,6 +17,10 @@ from app.services.change_analysis_service import (
     get_analysis_by_id,
     get_latest_analysis,
 )
+from app.services.settings_service import (
+    get_effective_settings,
+    record_scan_execution,
+)
 
 router = APIRouter(prefix="/changes", tags=["Change Analysis"])
 
@@ -75,11 +79,23 @@ async def analyze_change_plan(
             detail=str(exc.errors()),
         ) from exc
 
-    return analyze_terraform_plan(
-        plan=parsed_request.plan,
-        settings=settings,
-        baseline_mode=parsed_request.baseline_mode,
-    )
+    effective_settings = get_effective_settings(settings)
+    try:
+        result = analyze_terraform_plan(
+            plan=parsed_request.plan,
+            settings=effective_settings,
+            baseline_mode=parsed_request.baseline_mode,
+        )
+        record_scan_execution(
+            "change_analysis",
+            status="succeeded",
+            timestamp=result.analysis_timestamp,
+            detail=f"Decision: {result.policy_decision.decision.value} ({len(result.resource_changes)} change(s))",
+        )
+        return result
+    except GCPInventoryError as exc:
+        record_scan_execution("change_analysis", status="failed", detail=exc.detail)
+        raise
 
 
 @router.get(

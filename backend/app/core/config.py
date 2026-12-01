@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     policy_block_min_new_confirmed_path_score: int = 80
     policy_warn_min_path_score: int = 40
     policy_block_on_risk_delta: int = 30
+    policy_warn_on_noncritical_finding: bool = True
+    policy_warn_on_incomplete_data: bool = True
     max_terraform_plan_bytes: int = 2_097_152
 
     model_config = SettingsConfigDict(

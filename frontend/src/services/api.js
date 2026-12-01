@@ -57,6 +57,36 @@ export async function fetchLatestChangeAnalysis() {
   return response.data;
 }
 
+export async function fetchRecommendations() {
+  const response = await apiClient.get("/api/v1/recommendations");
+  return response.data;
+}
+
+export async function fetchSettings() {
+  const response = await apiClient.get("/api/v1/settings");
+  return response.data;
+}
+
+export async function updateSecurityPolicies(policies) {
+  const response = await apiClient.put(
+    "/api/v1/settings/security-policies",
+    policies
+  );
+  return response.data;
+}
+
+export async function resetSecurityPolicies() {
+  const response = await apiClient.post(
+    "/api/v1/settings/security-policies/reset"
+  );
+  return response.data;
+}
+
+export async function testCloudConnection() {
+  const response = await apiClient.post("/api/v1/settings/test-connection");
+  return response.data;
+}
+
 export function extractApiErrorMessage(error, fallbackMessage) {
   if (error?.response?.data?.detail) {
     const detail = error.response.data.detail;

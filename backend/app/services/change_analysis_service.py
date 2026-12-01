@@ -614,7 +614,7 @@ def _evaluate_policy_decision(
         if f.status == FindingStatus.CONFIRMED
         and f.severity in {FindingSeverity.HIGH, FindingSeverity.MEDIUM}
     ]
-    if medium_high_introduced:
+    if settings.policy_warn_on_noncritical_finding and medium_high_introduced:
         triggered.append(
             TriggeredPolicy(
                 policy_id="CCG-POL-WARN-001",
@@ -660,7 +660,11 @@ def _evaluate_policy_decision(
         for p in path_diff.new_paths
         if p.classification == PathClassification.INCOMPLETE
     ]
-    if finding_diff.new_insufficient_data or incomplete_new_paths or security_unknown_notes:
+    if settings.policy_warn_on_incomplete_data and (
+        finding_diff.new_insufficient_data
+        or incomplete_new_paths
+        or security_unknown_notes
+    ):
         triggered.append(
             TriggeredPolicy(
                 policy_id="CCG-POL-WARN-003",

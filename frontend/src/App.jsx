@@ -5,8 +5,10 @@ import AttackPathsPage from "./pages/AttackPathsPage";
 import ChangeAnalysisPage from "./pages/ChangeAnalysisPage";
 import CloudResourcesPage from "./pages/CloudResourcesPage";
 import OverviewPage from "./pages/OverviewPage";
+import RecommendationsPage from "./pages/RecommendationsPage";
 import SectionPlaceholderPage from "./pages/SectionPlaceholderPage";
 import SecurityFindingsPage from "./pages/SecurityFindingsPage";
+import SettingsPage from "./pages/SettingsPage";
 import {
   analyzeTerraformPlan,
   extractApiErrorMessage,
@@ -14,9 +16,14 @@ import {
   fetchHealthStatus,
   fetchInventory,
   fetchLatestChangeAnalysis,
+  fetchRecommendations,
   fetchSecurityFindings,
+  fetchSettings,
   fetchSystemInfo,
   getApiBaseUrl,
+  resetSecurityPolicies,
+  testCloudConnection,
+  updateSecurityPolicies,
 } from "./services/api";
 
 export default function App() {
@@ -48,6 +55,16 @@ export default function App() {
   const [changeAnalysisLoading, setChangeAnalysisLoading] = useState(false);
   const [changeAnalysisError, setChangeAnalysisError] = useState("");
   const [changeAnalysisErrorCode, setChangeAnalysisErrorCode] = useState("");
+
+  const [recommendationsData, setRecommendationsData] = useState(null);
+  const [recommendationsLoading, setRecommendationsLoading] = useState(true);
+  const [recommendationsError, setRecommendationsError] = useState("");
+  const [recommendationsErrorCode, setRecommendationsErrorCode] = useState("");
+
+  const [settingsData, setSettingsData] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsErrorCode, setSettingsErrorCode] = useState("");
 
   const apiBaseUrl = getApiBaseUrl();
 
@@ -164,6 +181,102 @@ export default function App() {
     }
   }, [apiBaseUrl]);
 
+  const loadRecommendations = useCallback(async () => {
+    setRecommendationsLoading(true);
+    setRecommendationsError("");
+    setRecommendationsErrorCode("");
+
+    try {
+      const data = await fetchRecommendations();
+      setRecommendationsData(data);
+    } catch (error) {
+      setRecommendationsData(null);
+      setRecommendationsErrorCode(error?.response?.data?.error || "");
+      setRecommendationsError(
+        extractApiErrorMessage(
+          error,
+          `Unable to reach ${apiBaseUrl}/api/v1/recommendations.`
+        )
+      );
+    } finally {
+      setRecommendationsLoading(false);
+    }
+  }, [apiBaseUrl]);
+
+  const loadSettings = useCallback(async () => {
+    setSettingsLoading(true);
+    setSettingsError("");
+    setSettingsErrorCode("");
+
+    try {
+      const data = await fetchSettings();
+      setSettingsData(data);
+    } catch (error) {
+      setSettingsData(null);
+      setSettingsErrorCode(error?.response?.data?.error || "");
+      setSettingsError(
+        extractApiErrorMessage(
+          error,
+          `Unable to reach ${apiBaseUrl}/api/v1/settings.`
+        )
+      );
+    } finally {
+      setSettingsLoading(false);
+    }
+  }, [apiBaseUrl]);
+
+  const handleSavePolicies = useCallback(
+    async (policies) => {
+      try {
+        const res = await updateSecurityPolicies(policies);
+        await loadSettings();
+        return res;
+      } catch (error) {
+        throw new Error(
+          extractApiErrorMessage(error, "Failed to update security policies.")
+        );
+      }
+    },
+    [loadSettings]
+  );
+
+  const handleResetPolicies = useCallback(async () => {
+    try {
+      const res = await resetSecurityPolicies();
+      await loadSettings();
+      return res;
+    } catch (error) {
+      throw new Error(
+        extractApiErrorMessage(error, "Failed to reset security policies.")
+      );
+    }
+  }, [loadSettings]);
+
+  const handleTestCloudConnection = useCallback(async () => {
+    try {
+      const res = await testCloudConnection();
+      await loadSettings();
+      return res;
+    } catch (error) {
+      throw new Error(
+        extractApiErrorMessage(error, "Failed to run cloud connection test.")
+      );
+    }
+  }, [loadSettings]);
+
+  const handleRunScanOperation = useCallback(
+    async (operationId) => {
+      if (operationId === "gcp_inventory") {
+        await loadInventory();
+      } else if (operationId === "security_findings") {
+        await loadSecurityFindings();
+      } else if (operationId === "attack_paths") {
+        await loadAttackPaths();
+      }
+    },
+    [loadInventory, loadSecurityFindings, loadAttackPaths]
+  );
+
   const loadBackendStatus = useCallback(async () => {
     setIsRefreshing(true);
     setConnectionState((prev) => (prev === "connected" ? prev : "loading"));
@@ -205,15 +318,33 @@ export default function App() {
       loadInventory(),
       loadSecurityFindings(),
       loadAttackPaths(),
+      loadRecommendations(),
+      loadSettings(),
     ]);
-  }, [loadBackendStatus, loadInventory, loadSecurityFindings, loadAttackPaths]);
+  }, [
+    loadBackendStatus,
+    loadInventory,
+    loadSecurityFindings,
+    loadAttackPaths,
+    loadRecommendations,
+    loadSettings,
+  ]);
 
   useEffect(() => {
     loadBackendStatus();
     loadInventory();
     loadSecurityFindings();
     loadAttackPaths();
-  }, [loadBackendStatus, loadInventory, loadSecurityFindings, loadAttackPaths]);
+    loadRecommendations();
+    loadSettings();
+  }, [
+    loadBackendStatus,
+    loadInventory,
+    loadSecurityFindings,
+    loadAttackPaths,
+    loadRecommendations,
+    loadSettings,
+  ]);
 
   const activeNav =
     NAV_ITEMS.find((item) => item.id === activeSection) || NAV_ITEMS[0];
@@ -237,7 +368,8 @@ export default function App() {
             isRefreshing ||
             inventoryLoading ||
             securityLoading ||
-            attackPathsLoading
+            attackPathsLoading ||
+            recommendationsLoading
           }
           onRefresh={handleGlobalRefresh}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -290,6 +422,27 @@ export default function App() {
               errorMessage={securityError}
               errorCode={securityErrorCode}
               onRefresh={loadSecurityFindings}
+            />
+          ) : activeSection === "recommendations" ? (
+            <RecommendationsPage
+              recommendationsData={recommendationsData}
+              isLoading={recommendationsLoading}
+              errorMessage={recommendationsError}
+              errorCode={recommendationsErrorCode}
+              onRefresh={loadRecommendations}
+            />
+          ) : activeSection === "settings" ? (
+            <SettingsPage
+              settingsData={settingsData}
+              isLoading={settingsLoading}
+              errorMessage={settingsError}
+              errorCode={settingsErrorCode}
+              apiBaseUrl={apiBaseUrl}
+              onRefreshSettings={loadSettings}
+              onSavePolicies={handleSavePolicies}
+              onResetPolicies={handleResetPolicies}
+              onTestConnection={handleTestCloudConnection}
+              onRunScanOperation={handleRunScanOperation}
             />
           ) : (
             <SectionPlaceholderPage
