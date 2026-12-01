@@ -1,0 +1,41 @@
+"""Top-level API route registration."""
+
+from fastapi import APIRouter, Depends
+
+from app.api.v1 import inventory as v1_inventory
+from app.api.v1 import security as v1_security
+from app.api.v1 import system as v1_system
+from app.core.config import Settings, get_settings
+from app.schemas.system import HealthResponse, RootResponse
+from app.services.system_service import get_health_status, get_root_info
+
+root_router = APIRouter(tags=["Foundation"])
+
+
+@root_router.get(
+    "/",
+    response_model=RootResponse,
+    summary="Application root",
+)
+def read_root(settings: Settings = Depends(get_settings)) -> RootResponse:
+    """Return project name, status, and API version."""
+    return get_root_info(settings)
+
+
+@root_router.get(
+    "/health",
+    response_model=HealthResponse,
+    summary="Backend health check",
+)
+def read_health(settings: Settings = Depends(get_settings)) -> HealthResponse:
+    """Return backend health status and service name."""
+    return get_health_status(settings)
+
+
+def build_v1_router() -> APIRouter:
+    """Assemble version 1 API routes."""
+    v1_router = APIRouter()
+    v1_router.include_router(v1_system.router)
+    v1_router.include_router(v1_inventory.router)
+    v1_router.include_router(v1_security.router)
+    return v1_router
