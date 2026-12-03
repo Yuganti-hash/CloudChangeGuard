@@ -171,16 +171,30 @@ describe("App GCP Inventory integration", () => {
     expect(
       await screen.findByText("cloudguardchange-516413")
     ).toBeInTheDocument();
-    expect(screen.getByText("REAL MODE")).toBeInTheDocument();
+    expect(screen.getByText("LIVE GCP")).toBeInTheDocument();
     expect(screen.getByText("cloudasset.googleapis.com")).toBeInTheDocument();
     expect(screen.getByText("audit-bucket")).toBeInTheDocument();
 
+    // Verify category filtering and detail panel + Copy Resource ID
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+    const inspectBtns = screen.getAllByRole("button", { name: /^Inspect$/i });
+    fireEvent.click(inspectBtns[0]);
+    expect(
+      await screen.findByRole("region", { name: /Selected resource detail panel/i })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Copy Resource ID/i }));
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalled());
+
     // Filter by state
     const searchInput = screen.getByPlaceholderText(
-      /Search display name, type, or state/i
+      /Search name, category, type, or state/i
     );
     fireEvent.change(searchInput, { target: { value: "ENABLED" } });
-    expect(screen.getByText("cloudasset.googleapis.com")).toBeInTheDocument();
+    expect(screen.getAllByText("cloudasset.googleapis.com").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("audit-bucket")).not.toBeInTheDocument();
 
     // Clear search and test Refresh Inventory button
@@ -318,7 +332,7 @@ describe("App GCP Inventory integration", () => {
 
     // 1. Loading state
     expect(
-      await screen.findByText(/Collecting GCP Cloud Asset Inventory/i)
+      await screen.findByText(/Discovering Google Cloud Resources/i)
     ).toBeInTheDocument();
 
     // 2. Resolve pending promise -> empty state
@@ -334,7 +348,7 @@ describe("App GCP Inventory integration", () => {
     });
     // Actually trigger second call (mockResolvedValueOnce) for empty check, or wait for pending
     expect(
-      await screen.findByText(/No GCP resources were returned/i)
+      await screen.findByText(/No cloud resources were returned/i)
     ).toBeInTheDocument();
 
     // 3. Refresh -> triggers second call (also empty), then third call -> API Error state
@@ -352,7 +366,7 @@ describe("App GCP Inventory integration", () => {
       await screen.findByText(/ADC credentials are missing or expired/i)
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/Failed to Load GCP Inventory \(gcp_authentication_error\)/i)
+      screen.getByText(/Failed to Load Cloud Inventory \(gcp_authentication_error\)/i)
     ).toBeInTheDocument();
     expect(screen.queryByText("MOCK MODE")).not.toBeInTheDocument();
   });
@@ -509,7 +523,16 @@ describe("App GCP Inventory integration", () => {
       screen.getByText("Broad Primitive IAM Role Assignment")
     ).toBeInTheDocument();
     expect(screen.getByText("PRIVILEGE_HYGIENE_RISK")).toBeInTheDocument();
-    expect(screen.getByText(/user:yuguhatwar@gmail\.com/i)).toBeInTheDocument();
+    // Standard view masks personal emails and collapses raw JSON evidence behind toggle
+    expect(screen.queryByText(/yuguhatwar@gmail\.com/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/user:y\*\*\*r@gmail\.com/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /View Technical Evidence/i }));
+    expect(screen.getByLabelText("Technical Evidence")).toBeInTheDocument();
+
+    // Admin View reveals original identity
+    fireEvent.click(screen.getByRole("button", { name: /Standard View/i }));
+    expect(screen.getAllByText(/user:yuguhatwar@gmail\.com/i).length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByText(/Replace roles\/owner with granular predefined roles/i)
     ).toBeInTheDocument();
@@ -649,7 +672,7 @@ describe("App GCP Inventory integration", () => {
     fireEvent.click(apNav);
 
     expect(
-      await screen.findByRole("img", { name: /NetworkX attack path directed graph/i })
+      await screen.findByRole("img", { name: /Directed attack path exposure graph/i })
     ).toBeInTheDocument();
     expect(screen.getAllByText("CCG-AP-001").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("68 / 100").length).toBeGreaterThanOrEqual(1);
@@ -912,8 +935,9 @@ describe("App GCP Inventory integration", () => {
 
   it("renders Recommendations Centre with severity filters, search, Terraform copy, empty, and error states", async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, {
-      clipboard: { writeText: writeTextMock },
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
     });
 
     vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
@@ -1079,8 +1103,14 @@ describe("App GCP Inventory integration", () => {
       )
     );
 
+    // Test Mark Under Review triage state
+    const reviewBtns = screen.getAllByRole("button", { name: /Mark Under Review/i });
+    fireEvent.click(reviewBtns[0]);
+    expect(screen.getAllByText("UNDER REVIEW").length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: /Mark Open/i }));
+
     // Test severity filter
-    fireEvent.click(screen.getByRole("button", { name: "CRITICAL" }));
+    fireEvent.click(screen.getByRole("button", { name: "Critical" }));
     expect(
       screen.getByText("Restrict Public Firewall Ingress to Approved CIDRs or IAP")
     ).toBeInTheDocument();
@@ -1291,13 +1321,13 @@ describe("App GCP Inventory integration", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Settings/i }));
 
     expect(
-      await screen.findByText("Security Configuration Centre")
+      await screen.findByText("Settings & Security Policy Configuration")
     ).toBeInTheDocument();
-    expect(screen.getByText("A. Cloud Provider Configuration")).toBeInTheDocument();
-    expect(screen.getByText("B. Security Policy Configuration")).toBeInTheDocument();
-    expect(screen.getByText("C. Risk Analysis Configuration")).toBeInTheDocument();
-    expect(screen.getByText("D. Scan Configuration")).toBeInTheDocument();
-    expect(screen.getByText("E. Integration Status")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1. Cloud Provider Configuration" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "2. Security Policy Configuration" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "3. Risk Analysis Configuration" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "4. Scan Configuration" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "5. Integrations" })).toBeInTheDocument();
 
     // Validation error when delta is out of bounds
     const deltaInput = screen.getByLabelText("Risk Delta Block Threshold");
@@ -1346,5 +1376,422 @@ describe("App GCP Inventory integration", () => {
     expect(
       await screen.findByText(/Failed to Load Settings \(internal_server_error\)/i)
     ).toBeInTheDocument();
+  });
+
+  it("avoids simultaneous security API scans on startup and lazy-loads tabs with explicit refresh support", async () => {
+    let resolvePendingInv;
+    const pendingInv = new Promise((resolve) => {
+      resolvePendingInv = resolve;
+    });
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 1",
+      available_modules: [],
+    });
+    const invSpy = vi.spyOn(api, "fetchInventory").mockReturnValueOnce(pendingInv);
+    const secSpy = vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-01T16:50:00Z",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      cache_status: "hit",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    const pathSpy = vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-01T16:50:00Z",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      cache_status: "hit",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+    const recSpy = vi.spyOn(api, "fetchRecommendations").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      generated_at: "2026-12-01T16:50:00Z",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      cache_status: "hit",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      summary: {
+        total_recommendations: 0,
+        critical_count: 0,
+        high_count: 0,
+        medium_count: 0,
+        low_count: 0,
+        open_count: 0,
+        resolved_count: 0,
+        manual_review_count: 0,
+        insufficient_data_count: 0,
+      },
+      status_tracking_note: "Live scan verification",
+      permission_gaps: [],
+      recommendations: [],
+    });
+    const setSpy = vi.spyOn(api, "fetchSettings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      is_modified_from_defaults: false,
+      security_policies: {},
+      default_security_policies: {},
+      cloud_provider: {},
+      risk_analysis: {},
+      scan_configuration: {},
+      integrations: {},
+    });
+
+    render(<App />);
+
+    // While initial inventory request is pending, no parallel security/settings calls fire
+    await waitFor(() => expect(invSpy).toHaveBeenCalledTimes(1));
+    expect(secSpy).not.toHaveBeenCalled();
+    expect(pathSpy).not.toHaveBeenCalled();
+    expect(recSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
+
+    // Resolving inventory triggers sequential posture hydration; Recommendations & Settings stay lazy
+    resolvePendingInv({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-01T16:50:00Z",
+      cache_status: "miss",
+      total_resource_count: 1,
+      resource_types: ["storage.googleapis.com/Bucket"],
+      resource_names: ["//storage.googleapis.com/demo-bucket"],
+      locations: ["us-central1"],
+      resources: [],
+    });
+    await waitFor(() => expect(secSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(pathSpy).toHaveBeenCalledTimes(1));
+    expect(recSpy).not.toHaveBeenCalled();
+    expect(setSpy).not.toHaveBeenCalled();
+
+    // Switching to Security Findings uses already-loaded cache and Refresh Scan bypasses cache
+    fireEvent.click(await screen.findByRole("button", { name: /Security Findings/i }));
+    expect(secSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Refresh Scan$/i }));
+    await waitFor(() => expect(secSpy).toHaveBeenCalledTimes(2));
+    expect(secSpy).toHaveBeenLastCalledWith(true);
+  });
+
+  it("lazy-loads persisted scan and change history on Cloud Resources with diff inspection", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 2",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-02T12:50:00Z",
+      cache_status: "miss",
+      total_resource_count: 1,
+      resource_types: ["storage.googleapis.com/Bucket"],
+      resource_names: ["//storage.googleapis.com/demo-bucket"],
+      locations: ["us-central1"],
+      resources: [
+        {
+          name: "//storage.googleapis.com/demo-bucket",
+          display_name: "demo-bucket",
+          asset_type: "storage.googleapis.com/Bucket",
+          location: "us-central1",
+          state: null,
+          project: "projects/123456",
+        },
+      ],
+    });
+    const scanHistSpy = vi.spyOn(api, "fetchScanHistory").mockResolvedValue({
+      total: 1,
+      limit: 10,
+      offset: 0,
+      items: [
+        {
+          id: "scan-1",
+          project_id: "cloudguardchange-516413",
+          scan_type: "security_snapshot",
+          scan_mode: "real",
+          status: "succeeded",
+          resource_count: 26,
+          started_at: "2026-12-02T12:50:00Z",
+          completed_at: "2026-12-02T12:50:03Z",
+          error_message: null,
+          change_event_count: 1,
+          snapshot_count: 26,
+        },
+      ],
+    });
+    const changeHistSpy = vi.spyOn(api, "fetchChangeHistory").mockResolvedValue({
+      total: 1,
+      limit: 20,
+      offset: 0,
+      items: [
+        {
+          id: "ev-1",
+          project_id: "cloudguardchange-516413",
+          resource_id: "res-1",
+          resource_name: "//compute.googleapis.com/projects/cloudguardchange-516413/global/firewalls/allow-ssh",
+          display_name: "allow-ssh",
+          asset_type: "compute.googleapis.com/Firewall",
+          scan_run_id: "scan-1",
+          action: "MODIFIED",
+          classification: "RISKY",
+          risk_delta: 25,
+          actor_email: null,
+          event_timestamp: "2026-12-02T12:50:02Z",
+          diff_summary: {
+            classification_reasons: ["Introduced CRITICAL finding CCG-NET-001: Public Ingress Firewall Exposes Sensitive or All Ports."],
+          },
+        },
+      ],
+    });
+    const eventDetailSpy = vi.spyOn(api, "fetchChangeEventDetail").mockResolvedValue({
+      id: "ev-1",
+      project_id: "cloudguardchange-516413",
+      resource_id: "res-1",
+      resource_name: "//compute.googleapis.com/projects/cloudguardchange-516413/global/firewalls/allow-ssh",
+      display_name: "allow-ssh",
+      asset_type: "compute.googleapis.com/Firewall",
+      scan_run_id: "scan-1",
+      action: "MODIFIED",
+      classification: "RISKY",
+      risk_delta: 25,
+      actor_email: null,
+      event_timestamp: "2026-12-02T12:50:02Z",
+      diff_summary: {},
+      before_state: { attributes: { sourceRanges: ["10.0.0.0/8"] } },
+      after_state: { attributes: { sourceRanges: ["0.0.0.0/0"] } },
+    });
+
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-02T12:50:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-02T12:50:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+    vi.spyOn(api, "fetchRecentRealtimeEvents").mockResolvedValue({
+      consumer: { enabled: true, running: true, messages_processed: 0, duplicates_skipped: 0 },
+      recent_change_events: [],
+      recent_processed_messages: [],
+    });
+
+    render(<App />);
+
+    expect(scanHistSpy).not.toHaveBeenCalled();
+    expect(changeHistSpy).not.toHaveBeenCalled();
+
+    const cloudButtons = await screen.findAllByRole("button", { name: /Cloud Resources/i });
+    fireEvent.click(cloudButtons[0]);
+    await waitFor(() => expect(scanHistSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(changeHistSpy).toHaveBeenCalledWith({ limit: 20 }));
+
+    expect(await screen.findByText(/Historical Snapshots & Cloud Change History/i)).toBeInTheDocument();
+    expect(screen.getByText("security_snapshot")).toBeInTheDocument();
+    expect(screen.getByText("allow-ssh")).toBeInTheDocument();
+    expect(screen.getByText("+25")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^View Diff$/i }));
+    await waitFor(() => expect(eventDetailSpy).toHaveBeenCalledWith("ev-1"));
+    expect(await screen.findByText(/Snapshot Diff: allow-ssh \(MODIFIED\)/i)).toBeInTheDocument();
+  });
+
+  it("displays live Pub/Sub event stream with actor attribution in Cloud Resources and Change Analysis", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 3",
+      available_modules: [],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-02T13:20:00Z",
+      cache_status: "miss",
+      total_resource_count: 0,
+      resource_types: [],
+      resource_names: [],
+      locations: [],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchScanHistory").mockResolvedValue({
+      total: 0,
+      limit: 10,
+      offset: 0,
+      items: [],
+    });
+    const livePayload = {
+      consumer: {
+        enabled: true,
+        running: true,
+        subscription: "projects/cloudguardchange-516413/subscriptions/ccg-asset-events-sub",
+        max_messages: 10,
+        messages_processed: 4,
+        duplicates_skipped: 1,
+      },
+      recent_change_events: [
+        {
+          id: "live-ev-1",
+          project_id: "cloudguardchange-516413",
+          resource_id: "res-live-1",
+          resource_name: "//storage.googleapis.com/ccg-live-bucket",
+          display_name: "ccg-live-bucket",
+          asset_type: "storage.googleapis.com/Bucket",
+          scan_run_id: "scan-live-1",
+          action: "MODIFIED",
+          classification: "RISKY",
+          risk_delta: 25,
+          actor_email: "yuguhatwar@gmail.com",
+          event_source: "ASSET_IAM_FEED",
+          event_timestamp: "2026-12-02T13:21:00Z",
+          diff_summary: {
+            classification_reasons: ["Introduced CRITICAL finding CCG-IAM-001: Public IAM Principal Granted Access."],
+          },
+        },
+      ],
+      recent_processed_messages: [],
+    };
+    vi.spyOn(api, "fetchChangeHistory").mockResolvedValue({
+      total: 1,
+      limit: 20,
+      offset: 0,
+      items: livePayload.recent_change_events,
+    });
+    const liveSpy = vi.spyOn(api, "fetchRecentRealtimeEvents").mockResolvedValue(livePayload);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Change Analysis/i }));
+
+    await waitFor(() => expect(liveSpy).toHaveBeenCalled());
+    expect(await screen.findByText(/Live Cloud Change Event Stream/i)).toBeInTheDocument();
+    expect(screen.getByText(/Security Warning: RISKY GCP Configuration Change Detected/i)).toBeInTheDocument();
+    expect(screen.getByText("ASSET_IAM_FEED")).toBeInTheDocument();
+    expect(screen.getByText("ccg-live-bucket")).toBeInTheDocument();
+    // Standard View masks personal email
+    expect(screen.getByText("y***r@gmail.com")).toBeInTheDocument();
+    expect(screen.queryByText("yuguhatwar@gmail.com")).not.toBeInTheDocument();
+    expect(screen.getByText("RISKY")).toBeInTheDocument();
+
+    // Toggling Admin View reveals original actor email
+    fireEvent.click(screen.getByRole("button", { name: /Standard View/i }));
+    expect(screen.getByText("yuguhatwar@gmail.com")).toBeInTheDocument();
+
+    const cloudNavs = await screen.findAllByRole("button", { name: /Cloud Resources/i });
+    fireEvent.click(cloudNavs[0]);
+    expect(await screen.findByText(/Real-Time Monitor:/i)).toBeInTheDocument();
+    expect(screen.getByText("yuguhatwar@gmail.com")).toBeInTheDocument();
+  });
+
+  it("hides internal endpoints and routes from normal operator views and gates Admin Diagnostics", async () => {
+    vi.spyOn(api, "fetchHealthStatus").mockResolvedValue({
+      status: "healthy",
+      service: "CloudChangeGuard API",
+      database: { status: "connected", detail: "Connected" },
+    });
+    vi.spyOn(api, "fetchSystemInfo").mockResolvedValue({
+      project_name: "CloudChangeGuard",
+      backend_technology: "Python 3.11.9 / FastAPI",
+      project_phase: "Phase 3",
+      available_modules: [
+        { name: "Cloud Asset Discovery", phase: "Phase 1", status: "active", description: "Discovers assets" },
+      ],
+    });
+    vi.spyOn(api, "fetchInventory").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      collection_timestamp: "2026-12-02T13:20:00Z",
+      total_resource_count: 1,
+      resource_types: ["storage.googleapis.com/Bucket"],
+      resource_names: ["//storage.googleapis.com/demo-bucket"],
+      locations: ["us-central1"],
+      resources: [],
+    });
+    vi.spyOn(api, "fetchSecurityFindings").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      scan_timestamp: "2026-12-02T13:20:00Z",
+      resources_scanned: 1,
+      iam_policies_scanned: 1,
+      confirmed_finding_count: 0,
+      insufficient_data_count: 0,
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      findings: [],
+    });
+    vi.spyOn(api, "fetchAttackPaths").mockResolvedValue({
+      project_id: "cloudguardchange-516413",
+      mode: "real",
+      analysis_timestamp: "2026-12-02T13:20:00Z",
+      resources_analyzed: 1,
+      iam_policies_analyzed: 1,
+      classification_counts: { CONFIRMED: 0, POTENTIAL: 0, INCOMPLETE: 0 },
+      severity_counts: { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, INFO: 0 },
+      permission_gaps: [],
+      graph: { node_count: 0, edge_count: 0, nodes: [], edges: [] },
+      attack_paths: [],
+    });
+    vi.spyOn(api, "fetchRecentRealtimeEvents").mockResolvedValue({
+      consumer: { enabled: false, running: false, subscription: "projects/p/subscriptions/s", messages_processed: 0, duplicates_skipped: 0 },
+      recent_change_events: [],
+      recent_processed_messages: [],
+    });
+    vi.spyOn(api, "fetchChangeHistory").mockResolvedValue({ total: 0, limit: 5, offset: 0, items: [] });
+
+    render(<App />);
+
+    expect(await screen.findByText("CloudChangeGuard Services: Connected")).toBeInTheDocument();
+    expect(screen.queryByText(/http:\/\/127\.0\.0\.1:8000/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\/api\/v1\//i)).not.toBeInTheDocument();
+
+    // Admin Diagnostics requires Administrator View
+    fireEvent.click(screen.getByRole("button", { name: /Admin Diagnostics/i }));
+    expect(await screen.findByText(/Administrator Access Required/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Switch to Administrator View/i }));
+    expect(await screen.findByText("Internal API Endpoint Catalog")).toBeInTheDocument();
+    expect(screen.getByText("/api/v1/inventory")).toBeInTheDocument();
   });
 });

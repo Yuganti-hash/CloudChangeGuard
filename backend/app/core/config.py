@@ -20,6 +20,15 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     gcp_project_id: str = ""
     gcp_inventory_mode: str = "real"
+    inventory_cache_ttl_seconds: int = 300
+    database_url: str = ""
+    test_database_url: str = ""
+    db_echo: bool = False
+    pubsub_enabled: bool = False
+    pubsub_subscription: str = "projects/cloudguardchange-516413/subscriptions/ccg-asset-events-sub"
+    pubsub_max_messages: int = 10
+    pubsub_pull_interval_seconds: float = 5.0
+    event_dedup_retention_hours: int = 168
     policy_block_on_new_critical_finding: bool = True
     policy_block_min_new_confirmed_path_score: int = 80
     policy_warn_min_path_score: int = 40

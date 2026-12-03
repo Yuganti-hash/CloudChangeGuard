@@ -64,6 +64,8 @@ class SecurityScanResponse(BaseModel):
     project_id: str
     mode: str
     scan_timestamp: datetime
+    collection_timestamp: Optional[datetime] = None
+    cache_status: str = "miss"
     resources_scanned: int
     iam_policies_scanned: int
     confirmed_finding_count: int
@@ -112,6 +114,7 @@ class SecurityCollectionSnapshot(BaseModel):
     project_id: str
     mode: str
     collection_timestamp: datetime
+    cache_status: str = "miss"
     resources: List[DetailedAssetResource] = Field(default_factory=list)
     iam_policies: List[IamPolicyRecord] = Field(default_factory=list)
     permission_gaps: List[str] = Field(default_factory=list)

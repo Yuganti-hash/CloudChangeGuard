@@ -3,12 +3,14 @@ import {
   Activity,
   Cloud,
   GitCompare,
+  Info,
   LayoutDashboard,
   Lightbulb,
   Network,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Terminal,
   X,
 } from "lucide-react";
 
@@ -22,14 +24,21 @@ export const NAV_ITEMS = [
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
+export const ADMIN_NAV_ITEMS = [
+  { id: "about-status", label: "About & Platform Status", icon: Info },
+  { id: "admin-diagnostics", label: "Admin Diagnostics", icon: Terminal },
+];
+
 export default function Sidebar({
   activeSection,
   onSelectSection,
   mobileOpen,
   onCloseMobile,
-  projectPhase,
   inventory,
+  liveEvents,
 }) {
+  const pubsubRunning = Boolean(liveEvents?.consumer?.running);
+
   return (
     <>
       {mobileOpen && (
@@ -59,8 +68,30 @@ export default function Sidebar({
         </div>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
-          <div className="nav-section-label">Platform Workspace</div>
+          <div className="nav-section-label">Security Workspace</div>
           {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-item ${isActive ? "nav-item-active" : ""}`}
+                onClick={() => {
+                  onSelectSection(item.id);
+                  onCloseMobile();
+                }}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+
+          <div className="nav-section-label" style={{ marginTop: "1rem" }}>
+            Governance &amp; Diagnostics
+          </div>
+          {ADMIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             return (
@@ -83,12 +114,20 @@ export default function Sidebar({
         <div className="sidebar-footer">
           <div className="phase-badge">
             <Activity size={14} />
-            <span>{projectPhase || "Phase 1 – Foundation"}</span>
+            <span>
+              {pubsubRunning
+                ? "Live Monitoring Active"
+                : inventory
+                ? "GCP Read-Only Connected"
+                : "Cloud Posture Monitor"}
+            </span>
           </div>
           <p className="sidebar-note">
             {inventory
-              ? `GCP: ${inventory.project_id} (${inventory.mode.toUpperCase()})`
-              : "Local workspace connected to FastAPI."}
+              ? `Project: ${inventory.project_id} (${
+                  inventory.mode === "real" ? "Live GCP" : "Simulation"
+                })`
+              : "Google Cloud Security Workspace"}
           </p>
         </div>
       </aside>

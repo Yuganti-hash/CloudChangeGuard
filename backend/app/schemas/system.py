@@ -1,6 +1,6 @@
 """Schemas for root, health, and system information endpoints."""
 
-from typing import List
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -18,6 +18,10 @@ class HealthResponse(BaseModel):
 
     status: str = Field(..., description="Backend health status")
     service: str = Field(..., description="Name of the backend service")
+    database: Optional[Dict[str, Any]] = Field(
+        default=None,
+        description="Optional PostgreSQL connectivity status when configured",
+    )
 
 
 class ModuleInfo(BaseModel):

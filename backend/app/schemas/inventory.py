@@ -33,6 +33,14 @@ class InventoryResponse(BaseModel):
     collection_timestamp: datetime = Field(
         ..., description="UTC timestamp when inventory collection completed"
     )
+    cache_status: str = Field(
+        default="miss",
+        description="Cache status for this response ('hit', 'miss', or 'bypassed')",
+    )
+    cache_ttl_seconds: Optional[int] = Field(
+        default=None,
+        description="Configured inventory cache TTL in seconds",
+    )
     total_resource_count: int = Field(
         ..., description="Total number of normalized resources returned"
     )

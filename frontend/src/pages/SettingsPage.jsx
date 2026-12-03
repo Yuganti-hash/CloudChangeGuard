@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   CheckCircle2,
-  Cloud,
   Info,
   Lock,
   PlugZap,
@@ -15,29 +13,16 @@ import {
   ShieldCheck,
   Sliders,
 } from "lucide-react";
+import { formatTimestamp } from "../utils/formatters";
 
 const SECTION_TABS = [
-  { id: "all", label: "All Sections" },
-  { id: "cloud", label: "Cloud Provider" },
-  { id: "policies", label: "Security Policies" },
-  { id: "risk", label: "Risk Analysis" },
-  { id: "scans", label: "Scan Configuration" },
-  { id: "integrations", label: "Integrations" },
+  { id: "all", label: "All Categories" },
+  { id: "cloud", label: "1. Cloud Provider" },
+  { id: "policies", label: "2. Security Policies" },
+  { id: "risk", label: "3. Risk Analysis" },
+  { id: "scans", label: "4. Scan Configuration" },
+  { id: "integrations", label: "5. Integrations" },
 ];
-
-function formatTimestamp(isoString) {
-  if (!isoString) return "Not run in current session";
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return parsed.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
 
 function connectionBadgeClass(status) {
   if (status === "connected") return "status-badge status-confirmed";
@@ -73,12 +58,12 @@ export default function SettingsPage({
   isLoading,
   errorMessage,
   errorCode,
-  apiBaseUrl,
   onRefreshSettings,
   onSavePolicies,
   onResetPolicies,
   onTestConnection,
   onRunScanOperation,
+  isAdminView = false,
 }) {
   const [activeTab, setActiveTab] = useState("all");
   const [policyForm, setPolicyForm] = useState(null);
@@ -187,7 +172,7 @@ export default function SettingsPage({
       setConnTestResult(result);
     } catch (error) {
       setConnTestError(
-        error?.message || "Connection test failed to reach backend."
+        error?.message || "Connection check failed to verify cloud access."
       );
     } finally {
       setIsTestingConn(false);
@@ -221,14 +206,15 @@ export default function SettingsPage({
         <div className="inventory-toolbar-info">
           <div className="toolbar-title-row">
             <SettingsIcon size={20} className="kpi-icon" />
-            <h2 className="card-title">Security Configuration Centre</h2>
+            <h2 className="card-title">Settings &amp; Security Policy Configuration</h2>
             {settingsData?.is_modified_from_defaults && (
-              <span className="mode-badge mode-mock">RUNTIME OVERRIDES ACTIVE</span>
+              <span className="mode-badge mode-mock">CUSTOM POLICIES ACTIVE</span>
             )}
           </div>
           <p className="card-subtitle">
-            Manage cloud connection diagnostics, policy gate thresholds, and
-            integration readiness via <code>GET /api/v1/settings</code>
+            Manage cloud connectivity, pre-deployment policy gates, risk scoring rules,
+            scanning operations, and platform integrations. Sensitive credentials are never
+            stored or exposed in the browser.
           </p>
         </div>
 
@@ -269,13 +255,13 @@ export default function SettingsPage({
           <div>
             <strong>Loading Security Configuration...</strong>
             <p className="card-subtitle">
-              Retrieving active policy thresholds and integration status from FastAPI.
+              Retrieving active policy thresholds and integration status.
             </p>
           </div>
         </section>
       ) : settingsData ? (
         <>
-          <div className="severity-strip" role="tablist" aria-label="Settings sections">
+          <div className="severity-strip" role="tablist" aria-label="Settings categories">
             {SECTION_TABS.map((tab) => (
               <button
                 key={tab.id}
@@ -292,14 +278,15 @@ export default function SettingsPage({
             ))}
           </div>
 
-          {/* A. Cloud Provider Configuration */}
+          {/* 1. Cloud Provider Configuration */}
           {showSection("cloud") && cloud && (
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">A. Cloud Provider Configuration</h3>
+                  <h3 className="card-title">1. Cloud Provider Configuration</h3>
                   <p className="card-subtitle">
-                    Read-only cloud provider metadata and live connection check (no credentials exposed)
+                    Read-only cloud workspace scope and live connectivity verification (no
+                    credentials exposed)
                   </p>
                 </div>
                 <button
@@ -371,16 +358,10 @@ export default function SettingsPage({
                   </dd>
                 </div>
                 <div className="meta-row">
-                  <dt>Backend API URL</dt>
-                  <dd>
-                    <code>{apiBaseUrl}</code>
-                  </dd>
-                </div>
-                <div className="meta-row">
                   <dt>Last Successful Inventory Scan</dt>
-                  <dd>{formatTimestamp(cloud.last_successful_inventory_scan)}</dd>
+                  <dd>{formatTimestamp(cloud.last_successful_inventory_scan, "Not run in current session")}</dd>
                 </div>
-                <div className="meta-row">
+                <div className="meta-row" style={{ gridColumn: "1 / -1" }}>
                   <dt>Status Detail</dt>
                   <dd>{effectiveConnDetail}</dd>
                 </div>
@@ -388,14 +369,14 @@ export default function SettingsPage({
             </section>
           )}
 
-          {/* B. Security Policy Configuration */}
+          {/* 2. Security Policy Configuration */}
           {showSection("policies") && policyForm && (
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">B. Security Policy Configuration</h3>
+                  <h3 className="card-title">2. Security Policy Configuration</h3>
                   <p className="card-subtitle">
-                    Configure Phase 5 deployment gate thresholds applied to subsequent API Terraform change analyses
+                    Configure deployment gate thresholds enforced during Infrastructure-as-Code change analysis
                   </p>
                 </div>
                 <Sliders size={18} className="card-header-icon" />
@@ -404,7 +385,7 @@ export default function SettingsPage({
               <div className="alert-banner alert-info">
                 <Info size={16} />
                 <div className="alert-content">
-                  <strong>Runtime Persistence Scope ({settingsData.persistence_mode})</strong>
+                  <strong>Policy Persistence ({settingsData.persistence_mode})</strong>
                   <span>{settingsData.persistence_note}</span>
                 </div>
               </div>
@@ -436,7 +417,7 @@ export default function SettingsPage({
                     <div>
                       <strong>Block on New CRITICAL Finding</strong>
                       <span className="kpi-meta">
-                        <code>policy_block_on_new_critical_finding</code> • Default:{" "}
+                        Automatically return BLOCK when any new critical misconfiguration is introduced • Default:{" "}
                         {String(defaults?.policy_block_on_new_critical_finding)}
                       </span>
                     </div>
@@ -454,9 +435,9 @@ export default function SettingsPage({
 
                   <label className="policy-field policy-toggle-card">
                     <div>
-                      <strong>Warn on Non-Critical Findings (HIGH / MEDIUM)</strong>
+                      <strong>Warn on Non-Critical Findings (High / Medium)</strong>
                       <span className="kpi-meta">
-                        <code>policy_warn_on_noncritical_finding</code> • Default:{" "}
+                        Flag WARN on new high or medium findings • Default:{" "}
                         {String(defaults?.policy_warn_on_noncritical_finding)}
                       </span>
                     </div>
@@ -476,7 +457,7 @@ export default function SettingsPage({
                     <div>
                       <strong>Warn on Incomplete / Unknown Plan Data</strong>
                       <span className="kpi-meta">
-                        <code>policy_warn_on_incomplete_data</code> • Default:{" "}
+                        Surface WARN when Terraform fields are unresolved before apply • Default:{" "}
                         {String(defaults?.policy_warn_on_incomplete_data)}
                       </span>
                     </div>
@@ -494,7 +475,7 @@ export default function SettingsPage({
                     <div>
                       <strong>Risk Delta Block Threshold (1–200)</strong>
                       <span className="kpi-meta">
-                        <code>policy_block_on_risk_delta</code> • Default:{" "}
+                        Block deployments when total risk increases by at least this value • Default:{" "}
                         {defaults?.policy_block_on_risk_delta}
                       </span>
                     </div>
@@ -518,7 +499,7 @@ export default function SettingsPage({
                     <div>
                       <strong>Confirmed Attack-Path Block Score (1–100)</strong>
                       <span className="kpi-meta">
-                        <code>policy_block_on_confirmed_path_score</code> • Default:{" "}
+                        Block when a newly created confirmed attack path reaches this score • Default:{" "}
                         {defaults?.policy_block_on_confirmed_path_score}
                       </span>
                     </div>
@@ -542,7 +523,7 @@ export default function SettingsPage({
                     <div>
                       <strong>Attack-Path Warn Minimum Score (0–100)</strong>
                       <span className="kpi-meta">
-                        <code>policy_warn_min_path_score</code> • Default:{" "}
+                        Warn when a new or worsened attack path meets or exceeds this score • Default:{" "}
                         {defaults?.policy_warn_min_path_score}
                       </span>
                     </div>
@@ -609,18 +590,18 @@ export default function SettingsPage({
             </section>
           )}
 
-          {/* C. Risk Analysis Configuration */}
+          {/* 3. Risk Analysis Configuration */}
           {showSection("risk") && riskInfo && (
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">C. Risk Analysis Configuration</h3>
+                  <h3 className="card-title">3. Risk Analysis Configuration</h3>
                   <p className="card-subtitle">
-                    Active Phase 3–5 scoring weights and handling rules (read-only engine behavior)
+                    Standard scoring weights, severity taxonomy, and uncertainty rules
                   </p>
                 </div>
                 <span className="classification-badge">
-                  <Lock size={12} /> Read-Only
+                  <Lock size={12} /> Standardized Rules
                 </span>
               </div>
 
@@ -629,7 +610,7 @@ export default function SettingsPage({
                   <h4>Risk Index Formula &amp; Finding Weights</h4>
                   <p>{riskInfo.risk_index_formula}</p>
                   <div className="weight-chips">
-                    {Object.entries(riskInfo.finding_severity_weights).map(
+                    {Object.entries(riskInfo.finding_severity_weights || {}).map(
                       ([sev, wt]) => (
                         <span key={sev} className="classification-badge">
                           {sev}: +{wt}
@@ -642,7 +623,7 @@ export default function SettingsPage({
                 <div className="finding-detail-box">
                   <h4>Attack-Path Score Components (0–100)</h4>
                   <ul className="verification-list">
-                    {Object.entries(riskInfo.attack_path_score_components).map(
+                    {Object.entries(riskInfo.attack_path_score_components || {}).map(
                       ([comp, desc]) => (
                         <li key={comp}>
                           <strong>{comp}:</strong> {desc}
@@ -655,7 +636,7 @@ export default function SettingsPage({
                 <div className="finding-detail-box">
                   <h4>Severity Definitions</h4>
                   <ul className="verification-list">
-                    {Object.entries(riskInfo.severity_definitions).map(
+                    {Object.entries(riskInfo.severity_definitions || {}).map(
                       ([sev, desc]) => (
                         <li key={sev}>
                           <strong>{sev}:</strong> {desc}
@@ -680,14 +661,14 @@ export default function SettingsPage({
             </section>
           )}
 
-          {/* D. Scan Configuration */}
+          {/* 4. Scan Configuration */}
           {showSection("scans") && (
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">D. Scan Configuration</h3>
+                  <h3 className="card-title">4. Scan Configuration</h3>
                   <p className="card-subtitle">
-                    Supported on-demand scanning operations and actual session execution history
+                    On-demand posture evaluation schedules and recent execution telemetry
                   </p>
                 </div>
                 <Activity size={18} className="card-header-icon" />
@@ -698,7 +679,7 @@ export default function SettingsPage({
                   <thead>
                     <tr>
                       <th>Operation</th>
-                      <th>Endpoint</th>
+                      {isAdminView && <th>Endpoint (Admin)</th>}
                       <th>Availability</th>
                       <th>Last Successful Execution</th>
                       <th>Status</th>
@@ -711,17 +692,19 @@ export default function SettingsPage({
                         <td>
                           <strong>{op.name}</strong>
                         </td>
-                        <td>
-                          <code>
-                            {op.method} {op.endpoint}
-                          </code>
-                        </td>
+                        {isAdminView && (
+                          <td>
+                            <code>
+                              {op.method} {op.endpoint}
+                            </code>
+                          </td>
+                        )}
                         <td>
                           <span className="status-badge status-confirmed">
                             {op.availability}
                           </span>
                         </td>
-                        <td>{formatTimestamp(op.last_successful_execution)}</td>
+                        <td>{formatTimestamp(op.last_successful_execution, "Not run in current session")}</td>
                         <td>
                           <span className="classification-badge">
                             {op.current_status}
@@ -761,14 +744,15 @@ export default function SettingsPage({
             </section>
           )}
 
-          {/* E. Integration Status */}
+          {/* 5. Integrations */}
           {showSection("integrations") && (
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">E. Integration Status</h3>
+                  <h3 className="card-title">5. Integrations</h3>
                   <p className="card-subtitle">
-                    Evidence-backed readiness across GCP, Terraform, GitHub Actions, and Backend API
+                    Readiness across Google Cloud, Terraform policy gates, CI/CD, and
+                    real-time change streaming
                   </p>
                 </div>
                 <ShieldCheck size={18} className="card-header-icon" />
@@ -785,11 +769,13 @@ export default function SettingsPage({
                     </div>
                     <p className="module-desc">{item.detail}</p>
                     <div className="weight-chips">
-                      {Object.entries(item.evidence || {}).map(([k, v]) => (
-                        <span key={k} className="classification-badge">
-                          {k}: {v}
-                        </span>
-                      ))}
+                      {Object.entries(item.evidence || {})
+                        .filter(([, v]) => isAdminView || !/\/api\/v1\//i.test(String(v)))
+                        .map(([k, v]) => (
+                          <span key={k} className="classification-badge">
+                            {k}: {v}
+                          </span>
+                        ))}
                     </div>
                   </div>
                 ))}
@@ -800,7 +786,7 @@ export default function SettingsPage({
       ) : (
         !errorMessage && (
           <div className="card empty-state">
-            Click Refresh Settings to load configuration data.
+            Click <strong>Refresh Settings</strong> to load configuration data.
           </div>
         )
       )}

@@ -11,33 +11,19 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import CopyButton from "../components/CopyButton";
+import TechnicalEvidencePanel from "../components/TechnicalEvidencePanel";
+import {
+  formatSeverityLabel,
+  formatTimestamp,
+  getFriendlyResourceName,
+  getShortAssetType,
+  maskIdentitiesInText,
+  severityBadgeClass,
+} from "../utils/formatters";
 
 const SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
-
-function formatTimestamp(isoString) {
-  if (!isoString) return "—";
-  const parsed = new Date(isoString);
-  if (Number.isNaN(parsed.getTime())) return isoString;
-  return parsed.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-function severityClass(severity) {
-  const map = {
-    CRITICAL: "sev-critical",
-    HIGH: "sev-high",
-    MEDIUM: "sev-medium",
-    LOW: "sev-low",
-    INFO: "sev-info",
-  };
-  return `sev-badge ${map[severity] || "sev-info"}`;
-}
+const CATEGORY_OPTIONS = ["ALL", "IAM", "NETWORK", "STORAGE", "COMPUTE"];
 
 export default function SecurityFindingsPage({
   scanResult,
@@ -45,8 +31,10 @@ export default function SecurityFindingsPage({
   errorMessage,
   errorCode,
   onRefresh,
+  isAdminView = false,
 }) {
   const [selectedSeverity, setSelectedSeverity] = useState("ALL");
+  const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -59,19 +47,24 @@ export default function SecurityFindingsPage({
       if (selectedSeverity !== "ALL" && item.severity !== selectedSeverity) {
         return false;
       }
+      if (selectedCategory !== "ALL" && item.category !== selectedCategory) {
+        return false;
+      }
       if (selectedStatus !== "ALL" && item.status !== selectedStatus) {
         return false;
       }
       if (!query) return true;
+      const friendly = getFriendlyResourceName(item.affected_resource).toLowerCase();
       return (
         item.rule_id.toLowerCase().includes(query) ||
         item.title.toLowerCase().includes(query) ||
+        friendly.includes(query) ||
         item.affected_resource.toLowerCase().includes(query) ||
         item.risk_classification.toLowerCase().includes(query) ||
         item.category.toLowerCase().includes(query)
       );
     });
-  }, [findings, selectedSeverity, selectedStatus, searchQuery]);
+  }, [findings, selectedSeverity, selectedCategory, selectedStatus, searchQuery]);
 
   const modeLabel = scanResult?.mode ? scanResult.mode.toUpperCase() : "";
 
@@ -88,13 +81,13 @@ export default function SecurityFindingsPage({
                   modeLabel === "REAL" ? "mode-real" : "mode-mock"
                 }`}
               >
-                {modeLabel} MODE
+                {modeLabel === "REAL" ? "LIVE GCP" : "SIMULATION"}
               </span>
             )}
           </div>
           <p className="card-subtitle">
-            Read-only Cloud Asset &amp; IAM rule evaluation via{" "}
-            <code>GET /api/v1/security/findings</code>
+            Evaluates your Google Cloud resources and IAM policies against security
+            posture benchmarks.
           </p>
         </div>
 
@@ -170,7 +163,7 @@ export default function SecurityFindingsPage({
               ? scanResult.confirmed_finding_count
               : "—"}
           </div>
-          <div className="kpi-meta">Backed by observed GCP configuration</div>
+          <div className="kpi-meta">Verified against observed cloud configuration</div>
         </div>
 
         <div className="card kpi-card">
@@ -185,7 +178,7 @@ export default function SecurityFindingsPage({
               ? scanResult.insufficient_data_count
               : "—"}
           </div>
-          <div className="kpi-meta">Checks missing required config fields</div>
+          <div className="kpi-meta">Checks missing required telemetry fields</div>
         </div>
 
         <div className="card kpi-card">
@@ -206,9 +199,9 @@ export default function SecurityFindingsPage({
         <section className="card loading-panel" role="status" aria-live="polite">
           <RefreshCw size={22} className="spin kpi-icon" />
           <div>
-            <strong>Evaluating GCP Security Rules...</strong>
+            <strong>Evaluating Cloud Security Rules...</strong>
             <p className="card-subtitle">
-              Collecting read-only assets and IAM policies from the backend.
+              Checking IAM bindings, networking rules, storage hardening, and compute posture.
             </p>
           </div>
         </section>
@@ -217,7 +210,7 @@ export default function SecurityFindingsPage({
           <section className="card">
             <div className="table-header-bar">
               <div>
-                <h3 className="card-title">Severity Summary &amp; Filters</h3>
+                <h3 className="card-title">Severity, Category &amp; Search Filters</h3>
                 <p className="card-subtitle">
                   Showing {filteredFindings.length} of {findings.length}{" "}
                   finding{findings.length === 1 ? "" : "s"}
@@ -230,8 +223,8 @@ export default function SecurityFindingsPage({
                   <input
                     type="search"
                     className="search-input"
-                    aria-label="Search findings by rule ID, title, or resource"
-                    placeholder="Search rule ID, resource, or risk..."
+                    aria-label="Search findings by rule ID, title, category, or resource"
+                    placeholder="Search rule ID, resource, or category..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
@@ -249,46 +242,65 @@ export default function SecurityFindingsPage({
               </div>
             </div>
 
-            <div className="severity-strip">
-              <button
-                type="button"
-                className={`type-chip ${
-                  selectedSeverity === "ALL" ? "type-chip-active" : ""
-                }`}
-                onClick={() => setSelectedSeverity("ALL")}
-              >
-                <span>All Severities</span>
-                <span className="type-chip-count">{findings.length}</span>
-              </button>
-              {SEVERITY_ORDER.map((sev) => (
+            <div className="rec-filter-rows">
+              <div className="severity-strip">
+                <span className="filter-group-label">Severity:</span>
                 <button
-                  key={sev}
                   type="button"
                   className={`type-chip ${
-                    selectedSeverity === sev ? "type-chip-active" : ""
+                    selectedSeverity === "ALL" ? "type-chip-active" : ""
                   }`}
-                  onClick={() => setSelectedSeverity(sev)}
+                  onClick={() => setSelectedSeverity("ALL")}
                 >
-                  <span>{sev}</span>
-                  <span className="type-chip-count">
-                    {severityCounts[sev] ?? 0}
-                  </span>
+                  <span>All</span>
+                  <span className="type-chip-count">{findings.length}</span>
                 </button>
-              ))}
-
-              <div className="status-filter-group">
-                {["ALL", "CONFIRMED", "INSUFFICIENT_DATA"].map((st) => (
+                {SEVERITY_ORDER.map((sev) => (
                   <button
-                    key={st}
+                    key={sev}
                     type="button"
                     className={`type-chip ${
-                      selectedStatus === st ? "type-chip-active" : ""
+                      selectedSeverity === sev ? "type-chip-active" : ""
                     }`}
-                    onClick={() => setSelectedStatus(st)}
+                    onClick={() => setSelectedSeverity(sev)}
                   >
-                    <span>{st === "ALL" ? "All Statuses" : st}</span>
+                    <span>{formatSeverityLabel(sev)}</span>
+                    <span className="type-chip-count">
+                      {severityCounts[sev] ?? 0}
+                    </span>
                   </button>
                 ))}
+              </div>
+
+              <div className="severity-strip">
+                <span className="filter-group-label">Category:</span>
+                {CATEGORY_OPTIONS.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`type-chip ${
+                      selectedCategory === cat ? "type-chip-active" : ""
+                    }`}
+                    onClick={() => setSelectedCategory(cat)}
+                  >
+                    <span>{cat === "ALL" ? "All Categories" : cat}</span>
+                  </button>
+                ))}
+
+                <div className="status-filter-group">
+                  {["ALL", "CONFIRMED", "INSUFFICIENT_DATA"].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      className={`type-chip ${
+                        selectedStatus === st ? "type-chip-active" : ""
+                      }`}
+                      onClick={() => setSelectedStatus(st)}
+                    >
+                      <span>{st === "ALL" ? "All Statuses" : st}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </section>
@@ -309,6 +321,7 @@ export default function SecurityFindingsPage({
                 className="refresh-btn"
                 onClick={() => {
                   setSelectedSeverity("ALL");
+                  setSelectedCategory("ALL");
                   setSelectedStatus("ALL");
                   setSearchQuery("");
                 }}
@@ -330,8 +343,8 @@ export default function SecurityFindingsPage({
                     </div>
 
                     <div className="finding-badges">
-                      <span className={severityClass(finding.severity)}>
-                        {finding.severity}
+                      <span className={severityBadgeClass(finding.severity)}>
+                        {formatSeverityLabel(finding.severity)}
                       </span>
                       <span
                         className={`status-badge ${
@@ -342,6 +355,7 @@ export default function SecurityFindingsPage({
                       >
                         {finding.status}
                       </span>
+                      <span className="classification-badge">{finding.category}</span>
                       <span className="classification-badge">
                         {finding.risk_classification}
                       </span>
@@ -350,33 +364,40 @@ export default function SecurityFindingsPage({
 
                   <div className="finding-resource-row">
                     <span className="finding-meta-label">Affected Resource:</span>
-                    <code className="finding-resource-code">
-                      {finding.affected_resource}
-                    </code>
-                    <span className="asset-type-badge">
-                      {finding.asset_type}
+                    <strong>
+                      {getFriendlyResourceName(finding.affected_resource)}
+                    </strong>
+                    <span className="asset-type-badge" title={finding.asset_type}>
+                      {getShortAssetType(finding.asset_type)}
                     </span>
+                    <CopyButton
+                      text={finding.affected_resource}
+                      label="Copy Resource ID"
+                      copiedLabel="ID Copied"
+                    />
                   </div>
 
                   <div className="finding-body-grid">
                     <div className="finding-detail-box">
-                      <h4>Explanation</h4>
-                      <p>{finding.explanation}</p>
+                      <h4>Security Explanation</h4>
+                      <p>{maskIdentitiesInText(finding.explanation, isAdminView)}</p>
                     </div>
 
                     <div className="finding-detail-box">
                       <h4>
-                        <Wrench size={14} /> Remediation
+                        <Wrench size={14} /> Remediation Instructions
                       </h4>
-                      <p>{finding.remediation}</p>
+                      <p>{maskIdentitiesInText(finding.remediation, isAdminView)}</p>
                     </div>
                   </div>
 
                   <div className="finding-evidence-box">
                     <h4>Observed Evidence</h4>
-                    <pre className="evidence-pre">
-                      {JSON.stringify(finding.evidence, null, 2)}
-                    </pre>
+                    <TechnicalEvidencePanel
+                      title="Technical Evidence"
+                      data={finding.evidence}
+                      isAdminView={isAdminView}
+                    />
                   </div>
                 </article>
               ))}
@@ -386,7 +407,7 @@ export default function SecurityFindingsPage({
       ) : (
         !errorMessage && (
           <div className="card empty-state">
-            Click Refresh Scan to evaluate GCP security findings.
+            Click <strong>Refresh Scan</strong> to evaluate Google Cloud security findings.
           </div>
         )
       )}

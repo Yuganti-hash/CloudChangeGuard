@@ -1,6 +1,6 @@
 """Recommendations & Remediation Centre API routes for v1."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.core.config import Settings, get_settings
 from app.schemas.recommendations import RecommendationsResponse
@@ -15,7 +15,11 @@ router = APIRouter(tags=["Recommendations"])
     summary="Generate actionable remediation guidance from live or configured security findings",
 )
 def read_recommendations(
+    refresh: bool = Query(
+        default=False,
+        description="Bypass the shared in-memory snapshot cache and collect fresh GCP data",
+    ),
     settings: Settings = Depends(get_settings),
 ) -> RecommendationsResponse:
     """Evaluate current security findings and return mapped remediation guidance."""
-    return get_recommendations(settings=settings)
+    return get_recommendations(settings=settings, refresh=refresh)

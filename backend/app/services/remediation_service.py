@@ -490,6 +490,7 @@ def build_recommendation_for_finding(
 def generate_recommendations_from_scan(
     scan: SecurityScanResponse,
     track_history: bool = True,
+    settings: Optional[Settings] = None,
 ) -> RecommendationsResponse:
     """Convert a SecurityScanResponse into typed remediation guidance without mock data."""
     current_map: Dict[Tuple[str, str], SecurityFinding] = {
@@ -504,9 +505,11 @@ def generate_recommendations_from_scan(
         for finding in scan.findings
     ]
 
+    seen_resolved_keys: set[Tuple[str, str]] = set()
     previous_map = _PREVIOUS_SCAN_FINDINGS.get(scan.project_id, {})
     for key, prev_finding in previous_map.items():
         if key not in current_map and prev_finding.status == FindingStatus.CONFIRMED:
+            seen_resolved_keys.add(key)
             recommendations.append(
                 build_recommendation_for_finding(
                     finding=prev_finding,
@@ -514,6 +517,51 @@ def generate_recommendations_from_scan(
                     verified_resolved_at=scan.scan_timestamp,
                 )
             )
+
+    db_persisted = False
+    if settings is not None:
+        from sqlalchemy import select
+        from app.db.models import SecurityFindingRecord
+        from app.db.session import database_session, is_database_configured
+
+        if is_database_configured(settings):
+            db_persisted = True
+            with database_session(settings) as session:
+                resolved_rows = list(
+                    session.scalars(
+                        select(SecurityFindingRecord).where(
+                            SecurityFindingRecord.project_id == scan.project_id,
+                            SecurityFindingRecord.status == "RESOLVED",
+                        )
+                    ).all()
+                )
+                for row in resolved_rows:
+                    key = (row.rule_id, row.affected_resource)
+                    if key in current_map or key in seen_resolved_keys:
+                        continue
+                    if row.finding_status != FindingStatus.CONFIRMED.value:
+                        continue
+                    seen_resolved_keys.add(key)
+                    finding_obj = SecurityFinding(
+                        rule_id=row.rule_id,
+                        title=row.title,
+                        category=row.category,
+                        severity=FindingSeverity(row.severity),
+                        status=FindingStatus(row.finding_status),
+                        risk_classification=row.risk_classification,
+                        affected_resource=row.affected_resource,
+                        asset_type=row.asset_type,
+                        evidence=dict(row.evidence or {}),
+                        explanation=row.explanation,
+                        remediation=row.remediation,
+                    )
+                    recommendations.append(
+                        build_recommendation_for_finding(
+                            finding=finding_obj,
+                            remediation_status=RemediationStatus.RESOLVED,
+                            verified_resolved_at=row.resolved_at or scan.scan_timestamp,
+                        )
+                    )
 
     if track_history:
         _PREVIOUS_SCAN_FINDINGS[scan.project_id] = current_map
@@ -551,20 +599,26 @@ def generate_recommendations_from_scan(
         project_id=scan.project_id,
         mode=scan.mode,
         generated_at=scan.scan_timestamp,
+        collection_timestamp=scan.collection_timestamp,
+        cache_status=scan.cache_status,
         resources_scanned=scan.resources_scanned,
         iam_policies_scanned=scan.iam_policies_scanned,
         summary=summary,
         status_tracking_note=(
-            "Remediation statuses reflect live security scan verification in the current "
+            "Remediation statuses are persisted in PostgreSQL security_findings and verified "
+            "across live scans. Findings are marked RESOLVED only when a complete subsequent "
+            "scan confirms they are no longer present."
+            if db_persisted
+            else "Remediation statuses reflect live security scan verification in the current "
             "server session. Findings are marked RESOLVED only when a subsequent scan "
-            "confirms they are no longer present; persistent database tracking is not yet enabled."
+            "confirms they are no longer present."
         ),
         permission_gaps=scan.permission_gaps,
         recommendations=recommendations,
     )
 
 
-def get_recommendations(settings: Settings) -> RecommendationsResponse:
+def get_recommendations(settings: Settings, refresh: bool = False) -> RecommendationsResponse:
     """Run read-only security scan via Phase 3 service and build recommendations."""
-    scan = run_security_scan(settings=settings)
-    return generate_recommendations_from_scan(scan=scan, track_history=True)
+    scan = run_security_scan(settings=settings, refresh=refresh)
+    return generate_recommendations_from_scan(scan=scan, track_history=True, settings=settings)

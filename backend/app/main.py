@@ -1,11 +1,26 @@
 """FastAPI application entrypoint for CloudChangeGuard."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import build_v1_router, root_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
+from app.services.pubsub_consumer_service import get_pubsub_consumer_manager
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Manage graceful startup and shutdown for optional Pub/Sub event consumer."""
+    settings = get_settings()
+    consumer = get_pubsub_consumer_manager()
+    consumer.start(settings)
+    try:
+        yield
+    finally:
+        consumer.stop()
 
 
 def create_app() -> FastAPI:
@@ -16,6 +31,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description="Predictive Cloud Security and Attack-Path Analysis System",
+        lifespan=lifespan,
     )
 
     application.add_middleware(

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCopy,
   Code2,
+  Eye,
   Info,
   Lightbulb,
   RefreshCw,
@@ -15,26 +16,31 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import CopyButton from "../components/CopyButton";
+import TechnicalEvidencePanel from "../components/TechnicalEvidencePanel";
+import {
+  formatSeverityLabel,
+  getFriendlyResourceName,
+  getShortAssetType,
+  maskIdentitiesInText,
+  severityBadgeClass,
+} from "../utils/formatters";
 
 const SEVERITY_OPTIONS = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"];
 const CATEGORY_OPTIONS = ["ALL", "IAM", "NETWORK", "STORAGE", "COMPUTE"];
 const STATUS_OPTIONS = ["ALL", "OPEN", "IN_PROGRESS", "RESOLVED"];
-
-function severityClass(severity) {
-  const map = {
-    CRITICAL: "sev-critical",
-    HIGH: "sev-high",
-    MEDIUM: "sev-medium",
-    LOW: "sev-low",
-    INFO: "sev-info",
-  };
-  return `sev-badge ${map[severity] || "sev-info"}`;
-}
+const REVIEW_STORAGE_KEY = "ccg_recommendations_under_review";
 
 function remediationStatusClass(status) {
   if (status === "RESOLVED") return "status-badge status-confirmed";
   if (status === "IN_PROGRESS") return "status-badge status-potential";
   return "status-badge status-open";
+}
+
+function remediationStatusLabel(status) {
+  if (status === "RESOLVED") return "RESOLVED (Verified)";
+  if (status === "IN_PROGRESS") return "UNDER REVIEW";
+  return "OPEN";
 }
 
 export default function RecommendationsPage({
@@ -43,19 +49,53 @@ export default function RecommendationsPage({
   errorMessage,
   errorCode,
   onRefresh,
+  isAdminView = false,
 }) {
   const [selectedSeverity, setSelectedSeverity] = useState("ALL");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedStatus, setSelectedStatus] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedId, setCopiedId] = useState(null);
+  const [underReviewMap, setUnderReviewMap] = useState(() => {
+    try {
+      const saved = window?.localStorage?.getItem(REVIEW_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
 
-  const items = recommendationsData?.recommendations || [];
+  useEffect(() => {
+    try {
+      window?.localStorage?.setItem(
+        REVIEW_STORAGE_KEY,
+        JSON.stringify(underReviewMap)
+      );
+    } catch {
+      // Ignore storage errors in constrained environments
+    }
+  }, [underReviewMap]);
+
+  const rawItems = recommendationsData?.recommendations || [];
   const summary = recommendationsData?.summary || {};
+
+  const itemsWithEffectiveStatus = useMemo(
+    () =>
+      rawItems.map((rec) => {
+        if (
+          rec.remediation_status !== "RESOLVED" &&
+          underReviewMap[rec.recommendation_id]
+        ) {
+          return { ...rec, remediation_status: "IN_PROGRESS" };
+        }
+        return rec;
+      }),
+    [rawItems, underReviewMap]
+  );
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return items.filter((rec) => {
+    return itemsWithEffectiveStatus.filter((rec) => {
       if (selectedSeverity !== "ALL" && rec.severity !== selectedSeverity) {
         return false;
       }
@@ -69,14 +109,34 @@ export default function RecommendationsPage({
         return false;
       }
       if (!query) return true;
+      const friendly = getFriendlyResourceName(rec.affected_resource).toLowerCase();
       return (
         rec.finding_id.toLowerCase().includes(query) ||
+        friendly.includes(query) ||
         rec.affected_resource.toLowerCase().includes(query) ||
         rec.title.toLowerCase().includes(query) ||
         rec.resource_type.toLowerCase().includes(query)
       );
     });
-  }, [items, selectedSeverity, selectedCategory, selectedStatus, searchQuery]);
+  }, [
+    itemsWithEffectiveStatus,
+    selectedSeverity,
+    selectedCategory,
+    selectedStatus,
+    searchQuery,
+  ]);
+
+  const handleToggleUnderReview = (recId) => {
+    setUnderReviewMap((prev) => {
+      const next = { ...prev };
+      if (next[recId]) {
+        delete next[recId];
+      } else {
+        next[recId] = true;
+      }
+      return next;
+    });
+  };
 
   const handleCopyTerraform = async (recId, hcl) => {
     try {
@@ -109,13 +169,13 @@ export default function RecommendationsPage({
                   modeLabel === "REAL" ? "mode-real" : "mode-mock"
                 }`}
               >
-                {modeLabel} MODE
+                {modeLabel === "REAL" ? "LIVE GCP" : "SIMULATION"}
               </span>
             )}
           </div>
           <p className="card-subtitle">
-            Actionable remediation guidance derived from live findings via{" "}
-            <code>GET /api/v1/recommendations</code>
+            Prioritized remediation steps derived from active findings. No automatic
+            remediation is executed — verify fixes by running a fresh scan.
           </p>
         </div>
 
@@ -234,8 +294,12 @@ export default function RecommendationsPage({
         <div className="alert-banner alert-info">
           <Info size={18} />
           <div className="alert-content">
-            <strong>Scan-Verified Status Policy</strong>
-            <span>{recommendationsData.status_tracking_note}</span>
+            <strong>Manual Remediation &amp; Scan-Verified Status Policy</strong>
+            <span>
+              {recommendationsData.status_tracking_note} You may mark items{" "}
+              <strong>Under Review</strong> while preparing fixes; resolution is confirmed
+              when a new scan verifies the finding is resolved.
+            </span>
           </div>
         </div>
       )}
@@ -246,7 +310,7 @@ export default function RecommendationsPage({
           <div>
             <strong>Generating Remediation Guidance...</strong>
             <p className="card-subtitle">
-              Mapping observed security findings to actionable cloud remediation steps.
+              Mapping active security findings to prioritized cloud remediation steps.
             </p>
           </div>
         </section>
@@ -257,8 +321,8 @@ export default function RecommendationsPage({
               <div>
                 <h3 className="card-title">Filter &amp; Search Recommendations</h3>
                 <p className="card-subtitle">
-                  Showing {filteredItems.length} of {items.length} recommendation
-                  {items.length === 1 ? "" : "s"}
+                  Showing {filteredItems.length} of {rawItems.length} recommendation
+                  {rawItems.length === 1 ? "" : "s"}
                 </p>
               </div>
 
@@ -299,7 +363,7 @@ export default function RecommendationsPage({
                     }`}
                     onClick={() => setSelectedSeverity(sev)}
                   >
-                    <span>{sev}</span>
+                    <span>{sev === "ALL" ? "ALL" : formatSeverityLabel(sev)}</span>
                   </button>
                 ))}
               </div>
@@ -331,14 +395,14 @@ export default function RecommendationsPage({
                     }`}
                     onClick={() => setSelectedStatus(st)}
                   >
-                    <span>{st}</span>
+                    <span>{st === "ALL" ? "ALL" : remediationStatusLabel(st)}</span>
                   </button>
                 ))}
               </div>
             </div>
           </section>
 
-          {items.length === 0 ? (
+          {rawItems.length === 0 ? (
             <section className="card empty-state">
               <CheckCircle2 size={24} className="kpi-icon" />
               <p>
@@ -366,6 +430,8 @@ export default function RecommendationsPage({
             <div className="findings-list">
               {filteredItems.map((rec) => {
                 const isCopied = copiedId === rec.recommendation_id;
+                const isUnderReview = rec.remediation_status === "IN_PROGRESS";
+                const isResolved = rec.remediation_status === "RESOLVED";
                 return (
                   <article key={rec.recommendation_id} className="card finding-card">
                     <div className="finding-header">
@@ -375,15 +441,15 @@ export default function RecommendationsPage({
                       </div>
 
                       <div className="finding-badges">
-                        <span className={severityClass(rec.severity)}>
-                          {rec.severity}
+                        <span className={severityBadgeClass(rec.severity)}>
+                          {formatSeverityLabel(rec.severity)}
                         </span>
                         <span
                           className={remediationStatusClass(
                             rec.remediation_status
                           )}
                         >
-                          {rec.remediation_status}
+                          {remediationStatusLabel(rec.remediation_status)}
                         </span>
                         <span className="classification-badge">
                           {rec.category}
@@ -392,16 +458,41 @@ export default function RecommendationsPage({
                     </div>
 
                     <div className="finding-resource-row">
-                      <span className="finding-meta-label">
-                        Affected Resource:
+                      <span className="finding-meta-label">Affected Resource:</span>
+                      <strong>{getFriendlyResourceName(rec.affected_resource)}</strong>
+                      <span className="asset-type-badge" title={rec.resource_type}>
+                        {getShortAssetType(rec.resource_type)}
                       </span>
-                      <code className="finding-resource-code">
-                        {rec.affected_resource}
-                      </code>
-                      <span className="asset-type-badge">
-                        {rec.resource_type}
-                      </span>
+                      <CopyButton
+                        text={rec.affected_resource}
+                        label="Copy Resource ID"
+                        copiedLabel="ID Copied"
+                      />
                     </div>
+
+                    {!isResolved && (
+                      <div className="action-btn-group">
+                        <button
+                          type="button"
+                          className="refresh-btn"
+                          onClick={() => handleToggleUnderReview(rec.recommendation_id)}
+                        >
+                          <Eye size={13} />
+                          <span>
+                            {isUnderReview ? "Mark Open" : "Mark Under Review"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className="refresh-btn"
+                          onClick={onRefresh}
+                          disabled={isLoading}
+                        >
+                          <RefreshCw size={13} className={isLoading ? "spin" : ""} />
+                          <span>Verify Resolution via Re-Scan</span>
+                        </button>
+                      </div>
+                    )}
 
                     {rec.missing_information?.length > 0 && (
                       <div className="alert-banner alert-warn">
@@ -415,27 +506,27 @@ export default function RecommendationsPage({
 
                     <div className="finding-body-grid">
                       <div className="finding-detail-box">
-                        <h4>Problem Explanation</h4>
-                        <p>{rec.problem_explanation}</p>
+                        <h4>Associated Finding &amp; Problem</h4>
+                        <p>{maskIdentitiesInText(rec.problem_explanation, isAdminView)}</p>
                       </div>
 
                       <div className="finding-detail-box">
                         <h4>Why It Matters</h4>
-                        <p>{rec.why_it_matters}</p>
+                        <p>{maskIdentitiesInText(rec.why_it_matters, isAdminView)}</p>
                       </div>
 
                       <div className="finding-detail-box">
                         <h4>
-                          <Wrench size={14} /> Recommended Remediation
+                          <Wrench size={14} /> Remediation Steps
                         </h4>
-                        <p>{rec.recommended_remediation}</p>
+                        <p>{maskIdentitiesInText(rec.recommended_remediation, isAdminView)}</p>
                       </div>
 
                       <div className="finding-detail-box">
                         <h4>
-                          <ShieldCheck size={14} /> Expected Security Improvement
+                          <ShieldCheck size={14} /> Risk Reduction Summary
                         </h4>
-                        <p>{rec.expected_improvement}</p>
+                        <p>{maskIdentitiesInText(rec.expected_improvement, isAdminView)}</p>
                       </div>
                     </div>
 
@@ -444,9 +535,20 @@ export default function RecommendationsPage({
                         <h4>Verification Instructions</h4>
                         <ul className="verification-list">
                           {rec.verification_instructions.map((step) => (
-                            <li key={step}>{step}</li>
+                            <li key={step}>{maskIdentitiesInText(step, isAdminView)}</li>
                           ))}
                         </ul>
+                      </div>
+                    )}
+
+                    {rec.evidence && Object.keys(rec.evidence).length > 0 && (
+                      <div className="finding-evidence-box">
+                        <h4>Supporting Evidence</h4>
+                        <TechnicalEvidencePanel
+                          title="Technical Evidence"
+                          data={rec.evidence}
+                          isAdminView={isAdminView}
+                        />
                       </div>
                     )}
 
@@ -497,7 +599,7 @@ export default function RecommendationsPage({
       ) : (
         !errorMessage && (
           <div className="card empty-state">
-            Click Refresh Recommendations to load remediation guidance.
+            Click <strong>Refresh Recommendations</strong> to load remediation guidance.
           </div>
         )
       )}

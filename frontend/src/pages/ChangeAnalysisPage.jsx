@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -13,8 +13,20 @@ import {
   ShieldCheck,
   ShieldOff,
   Upload,
+  Wrench,
 } from "lucide-react";
 import AttackGraphCanvas from "../components/AttackGraphCanvas";
+import CopyButton from "../components/CopyButton";
+import TechnicalEvidencePanel from "../components/TechnicalEvidencePanel";
+import {
+  formatSeverityLabel,
+  formatTimestamp,
+  getFriendlyResourceName,
+  getShortAssetType,
+  maskEmailAddress,
+  maskIdentitiesInText,
+  severityBadgeClass,
+} from "../utils/formatters";
 
 const DECISION_STYLES = {
   ALLOW: {
@@ -37,6 +49,7 @@ const DECISION_STYLES = {
 function actionBadgeClass(action) {
   switch (action) {
     case "ADDED":
+    case "CREATED":
       return "action-badge action-added";
     case "MODIFIED":
       return "action-badge action-modified";
@@ -49,6 +62,13 @@ function actionBadgeClass(action) {
   }
 }
 
+function classificationBadgeClass(classification) {
+  const upper = (classification || "").toUpperCase();
+  if (upper === "SAFE") return "classification-badge classification-safe";
+  if (upper === "RISKY") return "classification-badge classification-risky";
+  return "classification-badge classification-informational";
+}
+
 export default function ChangeAnalysisPage({
   analysisResult,
   isLoading,
@@ -56,6 +76,11 @@ export default function ChangeAnalysisPage({
   errorCode,
   onAnalyzePlan,
   onRefreshLatest,
+  liveEvents = null,
+  liveEventsLoading = false,
+  liveEventsError = "",
+  onRefreshLiveEvents = null,
+  isAdminView = false,
 }) {
   const [planText, setPlanText] = useState("");
   const [fileName, setFileName] = useState("");
@@ -108,6 +133,16 @@ export default function ChangeAnalysisPage({
   const findingDiff = analysisResult?.finding_diff;
   const pathDiff = analysisResult?.attack_path_diff;
 
+  const changeCounts = useMemo(() => {
+    const counts = { ADDED: 0, MODIFIED: 0, REPLACED: 0, DELETED: 0 };
+    for (const ch of analysisResult?.resource_changes || []) {
+      if (counts[ch.action] !== undefined) {
+        counts[ch.action] += 1;
+      }
+    }
+    return counts;
+  }, [analysisResult]);
+
   return (
     <div className="page-stack">
       <section className="card">
@@ -118,9 +153,10 @@ export default function ChangeAnalysisPage({
               <h2 className="card-title">Predictive Infrastructure Change Analysis</h2>
             </div>
             <p className="card-subtitle">
-              Evaluate <code>terraform show -json</code> plans before deployment via{" "}
-              <code>POST /api/v1/changes/analyze</code> (read-only, no{" "}
-              <code>terraform apply</code>)
+              Evaluate Infrastructure-as-Code plans before deployment to highlight risky
+              changes, predicted attack paths, and policy gate outcomes. Read-only
+              analysis — no cloud resources are modified unless an explicit deployment
+              integration is used.
             </p>
           </div>
 
@@ -149,15 +185,15 @@ export default function ChangeAnalysisPage({
             </label>
 
             <div className="baseline-select-wrap">
-              <label htmlFor="baseline-mode-select">Baseline Source:</label>
+              <label htmlFor="baseline-mode-select">Baseline Inventory:</label>
               <select
                 id="baseline-mode-select"
                 className="baseline-select"
                 value={baselineMode}
                 onChange={(e) => setBaselineMode(e.target.value)}
               >
-                <option value="gcp">Live GCP Inventory (gcp)</option>
-                <option value="plan_only">Terraform Prior State (plan_only)</option>
+                <option value="gcp">Live GCP Inventory</option>
+                <option value="plan_only">Terraform Prior State</option>
               </select>
             </div>
 
@@ -175,7 +211,7 @@ export default function ChangeAnalysisPage({
             className="plan-textarea"
             rows={7}
             aria-label="Terraform plan JSON input"
-            placeholder='Paste JSON output from "terraform show -json tfplan" here...'
+            placeholder='Paste exported Terraform plan JSON (e.g. from "terraform show -json") here...'
             value={planText}
             onChange={(e) => setPlanText(e.target.value)}
           />
@@ -202,7 +238,8 @@ export default function ChangeAnalysisPage({
           <div>
             <strong>Simulating Post-Change Security Posture...</strong>
             <p className="card-subtitle">
-              Comparing baseline snapshot, proposed resource diffs, and NetworkX attack paths.
+              Comparing baseline inventory, proposed resource changes, security rules, and
+              predicted attack paths.
             </p>
           </div>
         </section>
@@ -305,9 +342,9 @@ export default function ChangeAnalysisPage({
             <section className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">Triggered Policy Rules</h3>
+                  <h3 className="card-title">Triggered Deployment Policy Rules</h3>
                   <p className="card-subtitle">
-                    Configurable thresholds driving the {decision.decision} decision
+                    Policy thresholds driving the {decision.decision} outcome
                   </p>
                 </div>
               </div>
@@ -336,13 +373,25 @@ export default function ChangeAnalysisPage({
           )}
 
           <section className="card">
-            <div className="card-header">
+            <div className="table-header-bar">
               <div>
-                <h3 className="card-title">Terraform Resource Changes</h3>
+                <h3 className="card-title">Proposed Resource Changes</h3>
                 <p className="card-subtitle">
-                  {analysisResult.resource_changes.length} planned resource
-                  change(s) with sensitive-field redaction and unknown-field tracking
+                  {analysisResult.resource_changes.length} planned resource change(s) with
+                  sensitive-field redaction and unknown-field tracking
                 </p>
+              </div>
+              <div className="severity-strip">
+                <span className="action-badge action-added">+{changeCounts.ADDED} Added</span>
+                <span className="action-badge action-modified">
+                  ~{changeCounts.MODIFIED} Modified
+                </span>
+                <span className="action-badge action-replaced">
+                  ↻{changeCounts.REPLACED} Replaced
+                </span>
+                <span className="action-badge action-deleted">
+                  ×{changeCounts.DELETED} Deleted
+                </span>
               </div>
             </div>
 
@@ -355,10 +404,10 @@ export default function ChangeAnalysisPage({
                 <table className="resource-table">
                   <thead>
                     <tr>
-                      <th>Address</th>
-                      <th>Terraform Type</th>
-                      <th>Action</th>
-                      <th>Safeguard Indicators</th>
+                      <th>Resource Address</th>
+                      <th>Resource Type</th>
+                      <th>Change Action</th>
+                      <th>Safeguards</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -412,26 +461,57 @@ export default function ChangeAnalysisPage({
             <div className="card">
               <div className="card-header">
                 <div>
-                  <h3 className="card-title">Security Findings Diff</h3>
+                  <h3 className="card-title">Security Risk Impact &amp; Corrections</h3>
                   <p className="card-subtitle">
-                    Phase 3 misconfigurations introduced vs. resolved
+                    Misconfigurations introduced vs. resolved, with explanations and fixes
                   </p>
                 </div>
               </div>
 
               <div className="diff-group">
-                <h4>Introduced ({findingDiff.introduced.length})</h4>
+                <h4>Introduced Risks ({findingDiff.introduced.length})</h4>
                 {findingDiff.introduced.length === 0 ? (
-                  <p className="kpi-meta">No new confirmed findings introduced.</p>
+                  <p className="kpi-meta">No new confirmed security risks introduced.</p>
                 ) : (
                   findingDiff.introduced.map((f, idx) => (
                     <div key={`intro-${f.rule_id}-${idx}`} className="hop-item">
                       <div className="hop-header">
                         <span className="rule-id-badge">{f.rule_id}</span>
-                        <span className="sev-badge sev-critical">{f.severity}</span>
-                        <span>{f.title}</span>
+                        <span className={severityBadgeClass(f.severity)}>
+                          {formatSeverityLabel(f.severity)}
+                        </span>
+                        <strong>{f.title}</strong>
                       </div>
-                      <code className="finding-resource-code">{f.affected_resource}</code>
+                      <div className="finding-resource-row">
+                        <span className="kpi-meta">
+                          Resource: {getFriendlyResourceName(f.affected_resource)}
+                        </span>
+                        <CopyButton
+                          text={f.affected_resource}
+                          label="Copy Resource ID"
+                          copiedLabel="Copied"
+                        />
+                      </div>
+                      {f.explanation && (
+                        <p className="hop-desc">
+                          <strong>Why it is dangerous:</strong>{" "}
+                          {maskIdentitiesInText(f.explanation, isAdminView)}
+                        </p>
+                      )}
+                      {f.remediation && (
+                        <p className="hop-desc">
+                          <Wrench size={12} style={{ verticalAlign: "middle" }} />{" "}
+                          <strong>Recommended correction:</strong>{" "}
+                          {maskIdentitiesInText(f.remediation, isAdminView)}
+                        </p>
+                      )}
+                      {f.evidence && Object.keys(f.evidence).length > 0 && (
+                        <TechnicalEvidencePanel
+                          title="Technical Evidence"
+                          data={f.evidence}
+                          isAdminView={isAdminView}
+                        />
+                      )}
                     </div>
                   ))
                 )}
@@ -447,7 +527,9 @@ export default function ChangeAnalysisPage({
                         <span className="status-badge status-confirmed">RESOLVED</span>
                         <span>{f.title}</span>
                       </div>
-                      <code className="finding-resource-code">{f.affected_resource}</code>
+                      <span className="kpi-meta">
+                        {getFriendlyResourceName(f.affected_resource)}
+                      </span>
                     </div>
                   ))
                 )}
@@ -459,7 +541,7 @@ export default function ChangeAnalysisPage({
                 <div>
                   <h3 className="card-title">Predictive Attack-Path Diff</h3>
                   <p className="card-subtitle">
-                    New, worsened, and resolved Phase 4 NetworkX paths
+                    New, worsened, and resolved exposure chains from this plan
                   </p>
                 </div>
               </div>
@@ -484,7 +566,20 @@ export default function ChangeAnalysisPage({
                           {p.risk_score !== null ? `${p.risk_score}/100` : "Unscored"}
                         </span>
                       </div>
-                      <p className="hop-desc">{p.title}</p>
+                      <p className="hop-desc">
+                        <strong>{maskIdentitiesInText(p.title, isAdminView)}</strong>
+                      </p>
+                      {p.explanation && (
+                        <p className="hop-desc">
+                          {maskIdentitiesInText(p.explanation, isAdminView)}
+                        </p>
+                      )}
+                      {p.remediation && (
+                        <p className="hop-desc">
+                          <strong>Recommended correction:</strong>{" "}
+                          {maskIdentitiesInText(p.remediation, isAdminView)}
+                        </p>
+                      )}
                     </div>
                   ))
                 )}
@@ -499,7 +594,9 @@ export default function ChangeAnalysisPage({
                         <span className="rule-id-badge">{p.path_id}</span>
                         <span className="status-badge status-confirmed">RESOLVED</span>
                       </div>
-                      <p className="hop-desc">{p.title}</p>
+                      <p className="hop-desc">
+                        {maskIdentitiesInText(p.title, isAdminView)}
+                      </p>
                     </div>
                   ))
                 )}
@@ -512,8 +609,8 @@ export default function ChangeAnalysisPage({
               <div>
                 <h3 className="card-title">Predicted Post-Change Attack Graph</h3>
                 <p className="card-subtitle">
-                  After-change NetworkX topology ({analysisResult.after_graph.node_count}{" "}
-                  nodes, {analysisResult.after_graph.edge_count} edges)
+                  Simulated exposure topology ({analysisResult.after_graph.node_count} nodes,{" "}
+                  {analysisResult.after_graph.edge_count} edges)
                 </p>
               </div>
             </div>
@@ -522,6 +619,7 @@ export default function ChangeAnalysisPage({
               selectedPath={
                 pathDiff.new_paths[0] || pathDiff.worsened_paths[0] || null
               }
+              isAdminView={isAdminView}
             />
           </section>
         </>
@@ -531,12 +629,184 @@ export default function ChangeAnalysisPage({
           <section className="card empty-state">
             <FileJson size={24} className="kpi-icon" />
             <p>
-              Upload or paste a <code>terraform show -json</code> plan above and
-              click <strong>Analyze Plan</strong> to predict security findings,
-              attack paths, and policy gate decisions.
+              Upload or paste a Terraform plan JSON above and click{" "}
+              <strong>Analyze Plan</strong> to predict security risks, attack paths, and
+              deployment policy outcomes.
             </p>
           </section>
         )
+      )}
+
+      {(liveEvents || liveEventsLoading || liveEventsError) && (
+        <section className="card" aria-label="Real-time GCP event stream">
+          <div className="card-header">
+            <div>
+              <h3 className="card-title">Live Cloud Change Event Stream</h3>
+              <p className="card-subtitle">
+                Real-time resource and IAM changes detected from your Google Cloud
+                environment
+              </p>
+              {liveEvents?.consumer && (
+                <div className="weight-chips" style={{ marginTop: "0.45rem" }}>
+                  <span
+                    className={`state-pill ${
+                      liveEvents.consumer.last_error
+                        ? "state-inactive"
+                        : liveEvents.consumer.running
+                        ? "state-active"
+                        : "state-neutral"
+                    }`}
+                  >
+                    Event Stream:{" "}
+                    {liveEvents.consumer.last_error
+                      ? "ERROR"
+                      : liveEvents.consumer.running
+                      ? "CONNECTED (LIVE)"
+                      : liveEvents.consumer.enabled
+                      ? "STANDBY"
+                      : "DISABLED"}
+                  </span>
+                  <span className="kpi-meta">
+                    Processed: {liveEvents.consumer.messages_processed} · Duplicates
+                    Filtered: {liveEvents.consumer.duplicates_skipped}
+                    {liveEvents.consumer.last_poll_at
+                      ? ` · Last Checked: ${formatTimestamp(liveEvents.consumer.last_poll_at)}`
+                      : ""}
+                    {isAdminView && liveEvents.consumer.subscription
+                      ? ` · Subscription: ${liveEvents.consumer.subscription}`
+                      : ""}
+                  </span>
+                </div>
+              )}
+            </div>
+            {onRefreshLiveEvents && (
+              <button
+                type="button"
+                className="refresh-btn"
+                onClick={onRefreshLiveEvents}
+                disabled={liveEventsLoading}
+              >
+                <RefreshCw size={14} className={liveEventsLoading ? "spin" : ""} />
+                <span>Refresh Stream</span>
+              </button>
+            )}
+          </div>
+
+          {liveEvents?.consumer?.last_error && (
+            <div className="alert-banner alert-error" role="alert" style={{ marginTop: "0.75rem" }}>
+              <AlertTriangle size={18} />
+              <div className="alert-content">
+                <strong>Real-Time Monitoring Error</strong>
+                <span>{liveEvents.consumer.last_error}</span>
+              </div>
+            </div>
+          )}
+
+          {liveEventsError && (
+            <div className="alert-banner alert-error" role="alert" style={{ marginTop: "0.75rem" }}>
+              <AlertTriangle size={18} />
+              <div className="alert-content">
+                <strong>Unable to Load Live Event Stream</strong>
+                <span>{liveEventsError}</span>
+              </div>
+            </div>
+          )}
+
+          {(liveEvents?.recent_change_events || []).some(
+            (ev) => (ev.classification || "").toUpperCase() === "RISKY"
+          ) && (
+            <div className="alert-banner alert-error" role="alert" style={{ marginTop: "0.75rem" }}>
+              <ShieldAlert size={18} />
+              <div className="alert-content">
+                <strong>Security Warning: RISKY GCP Configuration Change Detected</strong>
+                <span>
+                  {maskIdentitiesInText(
+                    liveEvents.recent_change_events.find(
+                      (ev) => (ev.classification || "").toUpperCase() === "RISKY"
+                    )?.diff_summary?.classification_reasons?.[0] ||
+                      "One or more recent cloud changes triggered CloudChangeGuard security rules.",
+                    isAdminView
+                  )}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {(liveEvents?.recent_change_events || []).length === 0 ? (
+            <p className="kpi-meta" style={{ marginTop: "0.75rem" }}>
+              No live GCP change events recorded yet. Make a change in Google Cloud
+              Console and click <strong>Refresh Stream</strong>.
+            </p>
+          ) : (
+            <div className="table-scroll" style={{ marginTop: "0.75rem" }}>
+              <table className="resource-table">
+                <thead>
+                  <tr>
+                    <th>Event Time</th>
+                    <th>Resource</th>
+                    <th>Event Source</th>
+                    <th>Change Type</th>
+                    <th>Actor</th>
+                    <th>Classification</th>
+                    <th>Warning / Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {liveEvents.recent_change_events.map((ev) => {
+                    const reason =
+                      ev.diff_summary?.classification_reasons?.[0] ||
+                      "Recorded live cloud configuration change.";
+                    const source =
+                      ev.event_source ||
+                      ev.diff_summary?.event_source ||
+                      "REALTIME_EVENT";
+                    return (
+                      <tr key={ev.id}>
+                        <td>{formatTimestamp(ev.event_timestamp)}</td>
+                        <td>
+                          <div className="resource-name-cell">
+                            <span className="resource-display-name">
+                              {getFriendlyResourceName(ev.resource_name, ev.display_name)}
+                            </span>
+                            <div className="finding-resource-row">
+                              <span className="kpi-meta">
+                                {getShortAssetType(ev.asset_type)}
+                              </span>
+                              <CopyButton
+                                text={ev.resource_name}
+                                label="Copy ID"
+                                copiedLabel="Copied"
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="asset-type-badge">{source}</span>
+                        </td>
+                        <td>
+                          <span className={actionBadgeClass(ev.action)}>
+                            {ev.action}
+                          </span>
+                        </td>
+                        <td>
+                          {ev.actor_email
+                            ? maskEmailAddress(ev.actor_email, isAdminView)
+                            : "—"}
+                        </td>
+                        <td>
+                          <span className={classificationBadgeClass(ev.classification)}>
+                            {ev.classification}
+                          </span>
+                        </td>
+                        <td>{maskIdentitiesInText(reason, isAdminView)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

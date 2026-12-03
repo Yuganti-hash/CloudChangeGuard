@@ -25,22 +25,27 @@ export async function fetchSystemInfo() {
   return response.data;
 }
 
-export async function fetchInventory(assetTypes = null) {
+export async function fetchInventory(assetTypes = null, refresh = false) {
   const params = {};
   if (Array.isArray(assetTypes) && assetTypes.length > 0) {
     params.asset_types = assetTypes;
+  }
+  if (refresh) {
+    params.refresh = true;
   }
   const response = await apiClient.get("/api/v1/inventory", { params });
   return response.data;
 }
 
-export async function fetchSecurityFindings() {
-  const response = await apiClient.get("/api/v1/security/findings");
+export async function fetchSecurityFindings(refresh = false) {
+  const params = refresh ? { refresh: true } : {};
+  const response = await apiClient.get("/api/v1/security/findings", { params });
   return response.data;
 }
 
-export async function fetchAttackPaths() {
-  const response = await apiClient.get("/api/v1/security/attack-paths");
+export async function fetchAttackPaths(refresh = false) {
+  const params = refresh ? { refresh: true } : {};
+  const response = await apiClient.get("/api/v1/security/attack-paths", { params });
   return response.data;
 }
 
@@ -57,8 +62,9 @@ export async function fetchLatestChangeAnalysis() {
   return response.data;
 }
 
-export async function fetchRecommendations() {
-  const response = await apiClient.get("/api/v1/recommendations");
+export async function fetchRecommendations(refresh = false) {
+  const params = refresh ? { refresh: true } : {};
+  const response = await apiClient.get("/api/v1/recommendations", { params });
   return response.data;
 }
 
@@ -84,6 +90,38 @@ export async function resetSecurityPolicies() {
 
 export async function testCloudConnection() {
   const response = await apiClient.post("/api/v1/settings/test-connection");
+  return response.data;
+}
+
+export async function fetchChangeHistory(params = {}) {
+  const response = await apiClient.get("/api/v1/changes/history", { params });
+  return response.data;
+}
+
+export async function fetchChangeEventDetail(eventId) {
+  const response = await apiClient.get(`/api/v1/changes/events/${eventId}`);
+  return response.data;
+}
+
+export async function fetchScanHistory(params = {}) {
+  const response = await apiClient.get("/api/v1/scans/history", { params });
+  return response.data;
+}
+
+export async function fetchScanDetail(scanId) {
+  const response = await apiClient.get(`/api/v1/scans/${scanId}`);
+  return response.data;
+}
+
+export async function fetchConsumerStatus() {
+  const response = await apiClient.get("/api/v1/events/consumer-status");
+  return response.data;
+}
+
+export async function fetchRecentRealtimeEvents(limit = 20) {
+  const response = await apiClient.get("/api/v1/events/recent", {
+    params: { limit },
+  });
   return response.data;
 }
 

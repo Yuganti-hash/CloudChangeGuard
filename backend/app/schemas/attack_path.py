@@ -110,6 +110,8 @@ class AttackPathResponse(BaseModel):
     project_id: str
     mode: str
     analysis_timestamp: datetime
+    collection_timestamp: Optional[datetime] = None
+    cache_status: str = "miss"
     resources_analyzed: int
     iam_policies_analyzed: int
     classification_counts: ClassificationCounts

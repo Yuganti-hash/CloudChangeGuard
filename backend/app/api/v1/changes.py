@@ -1,9 +1,10 @@
 """Predictive change analysis API routes for v1."""
 
+from datetime import datetime
 import json
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import ValidationError
 
 from app.core.config import Settings, get_settings
@@ -12,11 +13,13 @@ from app.schemas.change_analysis import (
     ChangeAnalysisRequest,
     ChangeAnalysisResponse,
 )
+from app.schemas.persistence import ChangeEventDetail, ChangeHistoryResponse
 from app.services.change_analysis_service import (
     analyze_terraform_plan,
     get_analysis_by_id,
     get_latest_analysis,
 )
+from app.services.history_service import get_change_event_detail, list_change_history
 from app.services.settings_service import (
     get_effective_settings,
     record_scan_execution,
@@ -113,6 +116,49 @@ def read_latest_change_analysis() -> ChangeAnalysisResponse:
             detail="No Terraform change analysis has been run yet.",
         )
     return latest
+
+
+@router.get(
+    "/history",
+    response_model=ChangeHistoryResponse,
+    summary="List persisted cloud resource change events with pagination and filters",
+)
+def read_change_history(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    project_id: Optional[str] = Query(default=None),
+    resource_name: Optional[str] = Query(default=None),
+    action: Optional[str] = Query(default=None),
+    classification: Optional[str] = Query(default=None),
+    start_date: Optional[datetime] = Query(default=None),
+    end_date: Optional[datetime] = Query(default=None),
+    settings: Settings = Depends(get_settings),
+) -> ChangeHistoryResponse:
+    """Return historical cloud resource changes persisted in PostgreSQL."""
+    return list_change_history(
+        settings=settings,
+        limit=limit,
+        offset=offset,
+        project_id=project_id,
+        resource_name=resource_name,
+        action=action,
+        classification=classification,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+
+@router.get(
+    "/events/{event_id}",
+    response_model=ChangeEventDetail,
+    summary="Retrieve detailed before/after state for a single persisted change event",
+)
+def read_change_event_detail(
+    event_id: str,
+    settings: Settings = Depends(get_settings),
+) -> ChangeEventDetail:
+    """Return full sanitized before/after JSONB state and classification evidence."""
+    return get_change_event_detail(settings=settings, event_id=event_id)
 
 
 @router.get(

@@ -8,6 +8,9 @@ from typing import Dict, Optional
 
 from app.core.config import Settings
 from app.core.exceptions import GCPInventoryError
+from app.db.models import PolicyConfiguration, ScanRun
+from app.db.session import database_session, is_database_configured
+from app.services.pubsub_consumer_service import get_pubsub_consumer_manager
 from app.schemas.settings import (
     CloudProviderConfigInfo,
     ConnectionTestResponse,
@@ -72,10 +75,103 @@ def extract_default_policies(settings: Settings) -> SecurityPolicySettings:
     )
 
 
+def _load_db_policy_overrides(base_settings: Settings) -> Optional[SecurityPolicySettings]:
+    if not is_database_configured(base_settings):
+        return None
+    from sqlalchemy import select
+
+    with database_session(base_settings) as session:
+        row = session.scalar(
+            select(PolicyConfiguration).where(PolicyConfiguration.config_key == "default")
+        )
+        if row is None or not row.is_modified_from_defaults:
+            return None
+        return SecurityPolicySettings(
+            policy_block_on_new_critical_finding=row.policy_block_on_new_critical_finding,
+            policy_block_on_risk_delta=row.policy_block_on_risk_delta,
+            policy_block_on_confirmed_path_score=row.policy_block_on_confirmed_path_score,
+            policy_warn_on_noncritical_finding=row.policy_warn_on_noncritical_finding,
+            policy_warn_on_incomplete_data=row.policy_warn_on_incomplete_data,
+            policy_warn_min_path_score=row.policy_warn_min_path_score,
+        )
+
+
+def _save_db_policy_configuration(
+    base_settings: Settings,
+    policies: SecurityPolicySettings,
+    modified: bool,
+) -> None:
+    if not is_database_configured(base_settings):
+        return
+    from sqlalchemy import select
+
+    now = datetime.now(timezone.utc)
+    with database_session(base_settings) as session:
+        row = session.scalar(
+            select(PolicyConfiguration).where(PolicyConfiguration.config_key == "default")
+        )
+        if row is None:
+            row = PolicyConfiguration(config_key="default", updated_at=now)
+            session.add(row)
+        row.policy_block_on_new_critical_finding = policies.policy_block_on_new_critical_finding
+        row.policy_block_on_risk_delta = policies.policy_block_on_risk_delta
+        row.policy_block_on_confirmed_path_score = policies.policy_block_on_confirmed_path_score
+        row.policy_warn_on_noncritical_finding = policies.policy_warn_on_noncritical_finding
+        row.policy_warn_on_incomplete_data = policies.policy_warn_on_incomplete_data
+        row.policy_warn_min_path_score = policies.policy_warn_min_path_score
+        row.is_modified_from_defaults = modified
+        row.updated_at = now
+
+
+def _hydrate_tracker_from_db(
+    base_settings: Settings,
+    tracker: Dict[str, Dict[str, Optional[str]]],
+) -> None:
+    if not is_database_configured(base_settings):
+        return
+    from sqlalchemy import desc, select
+
+    mapping = {
+        "gcp_inventory": ("inventory", "security_snapshot"),
+        "security_findings": ("security_snapshot",),
+        "attack_paths": ("security_snapshot",),
+    }
+    project_id = base_settings.gcp_project_id.strip() or None
+    with database_session(base_settings) as session:
+        for op_id, scan_types in mapping.items():
+            if op_id in tracker and tracker[op_id].get("last_successful_execution"):
+                continue
+            stmt = select(ScanRun).where(ScanRun.scan_type.in_(scan_types))
+            if project_id:
+                stmt = stmt.where(ScanRun.project_id == project_id)
+            latest_any = session.scalar(stmt.order_by(desc(ScanRun.started_at)).limit(1))
+            if latest_any is None:
+                continue
+            succ_stmt = select(ScanRun).where(
+                ScanRun.scan_type.in_(scan_types),
+                ScanRun.status == "succeeded",
+            )
+            if project_id:
+                succ_stmt = succ_stmt.where(ScanRun.project_id == project_id)
+            latest_succ = session.scalar(succ_stmt.order_by(desc(ScanRun.started_at)).limit(1))
+            last_ts = (
+                (latest_succ.completed_at or latest_succ.started_at).isoformat()
+                if latest_succ is not None
+                else None
+            )
+            tracker[op_id] = {
+                "last_successful_execution": last_ts,
+                "current_status": latest_any.status,
+                "detail": latest_any.error_message
+                or f"{latest_any.resource_count} resource(s) recorded in PostgreSQL",
+            }
+
+
 def get_effective_settings(base_settings: Settings) -> Settings:
-    """Return Settings merged with any active in-memory runtime policy overrides."""
+    """Return Settings merged with persisted PostgreSQL or in-memory runtime policy overrides."""
+    db_overrides = _load_db_policy_overrides(base_settings)
     with _STATE_LOCK:
-        overrides = _RUNTIME_POLICY_OVERRIDES
+        overrides = db_overrides if db_overrides is not None else _RUNTIME_POLICY_OVERRIDES
 
     if overrides is None:
         return base_settings
@@ -96,9 +192,10 @@ def update_runtime_security_policies(
     base_settings: Settings,
     new_policies: SecurityPolicySettings,
 ) -> SecurityPoliciesUpdateResponse:
-    """Validate and save security policy thresholds in runtime memory."""
+    """Validate and save security policy thresholds (PostgreSQL when configured, else runtime memory)."""
     global _RUNTIME_POLICY_OVERRIDES
     defaults = extract_default_policies(base_settings)
+    db_active = is_database_configured(base_settings)
     with _STATE_LOCK:
         if new_policies == defaults:
             _RUNTIME_POLICY_OVERRIDES = None
@@ -107,11 +204,17 @@ def update_runtime_security_policies(
             _RUNTIME_POLICY_OVERRIDES = new_policies
             modified = True
 
+    _save_db_policy_configuration(base_settings, new_policies, modified)
+
     return SecurityPoliciesUpdateResponse(
         message="Security policy thresholds updated for subsequent API change analyses.",
         is_modified_from_defaults=modified,
-        persistence_mode="in_memory_runtime",
-        persistence_note=PERSISTENCE_NOTE,
+        persistence_mode="postgresql" if db_active else "in_memory_runtime",
+        persistence_note=(
+            "Security policy overrides are persisted in PostgreSQL (policy_configurations) and apply across backend restarts."
+            if db_active
+            else PERSISTENCE_NOTE
+        ),
         security_policies=new_policies,
         default_security_policies=defaults,
     )
@@ -123,14 +226,21 @@ def reset_runtime_security_policies(
     """Restore default security policy thresholds from environment configuration."""
     global _RUNTIME_POLICY_OVERRIDES
     defaults = extract_default_policies(base_settings)
+    db_active = is_database_configured(base_settings)
     with _STATE_LOCK:
         _RUNTIME_POLICY_OVERRIDES = None
+
+    _save_db_policy_configuration(base_settings, defaults, False)
 
     return SecurityPoliciesUpdateResponse(
         message="Security policy thresholds restored to configured defaults.",
         is_modified_from_defaults=False,
-        persistence_mode="in_memory_runtime",
-        persistence_note=PERSISTENCE_NOTE,
+        persistence_mode="postgresql" if db_active else "in_memory_runtime",
+        persistence_note=(
+            "Security policy thresholds restored to defaults and saved in PostgreSQL (policy_configurations)."
+            if db_active
+            else PERSISTENCE_NOTE
+        ),
         security_policies=defaults,
         default_security_policies=defaults,
     )
@@ -149,7 +259,7 @@ def test_gcp_connection(settings: Settings) -> ConnectionTestResponse:
     checked_at = datetime.now(timezone.utc)
 
     try:
-        inventory = collect_project_inventory(settings=settings)
+        inventory = collect_project_inventory(settings=settings, refresh=True)
         record_scan_execution(
             "gcp_inventory",
             status="succeeded",
@@ -353,19 +463,61 @@ def _build_integration_readiness(
                 "environment": settings.app_env,
             },
         ),
+        _build_pubsub_integration_item(settings),
     ]
+
+
+def _build_pubsub_integration_item(settings: Settings) -> IntegrationReadinessItem:
+    consumer_status = get_pubsub_consumer_manager().get_status(settings)
+    if not consumer_status.enabled:
+        status = "disabled"
+        ready = False
+        detail = "Pub/Sub pull consumer is disabled (PUBSUB_ENABLED=false)."
+    elif consumer_status.last_error:
+        status = "error"
+        ready = False
+        detail = consumer_status.last_error
+    elif consumer_status.running:
+        status = "running"
+        ready = True
+        detail = f"Streaming pull consumer active on {consumer_status.subscription}."
+    else:
+        status = "configured_idle"
+        ready = False
+        detail = f"PUBSUB_ENABLED=true; consumer waiting to start on {consumer_status.subscription}."
+
+    return IntegrationReadinessItem(
+        integration_id="pubsub_events",
+        name="GCP Pub/Sub Event Monitor",
+        status=status,
+        ready=ready,
+        detail=detail,
+        evidence={
+            "subscription": consumer_status.subscription,
+            "messages_processed": str(consumer_status.messages_processed),
+            "persisted_events": str(consumer_status.persisted_processed_events),
+        },
+    )
 
 
 def get_settings_overview(base_settings: Settings) -> SettingsOverviewResponse:
     """Return full Settings & Security Policy Configuration Centre snapshot."""
     defaults = extract_default_policies(base_settings)
+    db_active = is_database_configured(base_settings)
+    db_overrides = _load_db_policy_overrides(base_settings)
     effective = get_effective_settings(base_settings)
     active_policies = extract_default_policies(effective)
 
     with _STATE_LOCK:
-        modified = _RUNTIME_POLICY_OVERRIDES is not None
+        modified = (
+            db_overrides is not None
+            if db_active
+            else _RUNTIME_POLICY_OVERRIDES is not None
+        )
         last_conn = _LAST_CONNECTION_CHECK
         tracker_copy = {k: dict(v) for k, v in _SCAN_TRACKER.items()}
+
+    _hydrate_tracker_from_db(base_settings, tracker_copy)
 
     inv_rec = tracker_copy.get("gcp_inventory", {})
     last_inv_raw = inv_rec.get("last_successful_execution")
@@ -407,8 +559,12 @@ def get_settings_overview(base_settings: Settings) -> SettingsOverviewResponse:
         security_policies=active_policies,
         default_security_policies=defaults,
         is_modified_from_defaults=modified,
-        persistence_mode="in_memory_runtime",
-        persistence_note=PERSISTENCE_NOTE,
+        persistence_mode="postgresql" if db_active else "in_memory_runtime",
+        persistence_note=(
+            "Security policy overrides and scan history are persisted in PostgreSQL across backend restarts."
+            if db_active
+            else PERSISTENCE_NOTE
+        ),
         risk_analysis=_build_risk_analysis_info(),
         scan_operations=_build_scan_operations(tracker_copy),
         integrations=_build_integration_readiness(base_settings, last_conn, inv_rec),

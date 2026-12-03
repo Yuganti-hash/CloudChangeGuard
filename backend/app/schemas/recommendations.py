@@ -72,6 +72,8 @@ class RecommendationsResponse(BaseModel):
     project_id: str
     mode: str
     generated_at: datetime
+    collection_timestamp: Optional[datetime] = None
+    cache_status: str = "miss"
     resources_scanned: int
     iam_policies_scanned: int
     summary: RecommendationSummary

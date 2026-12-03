@@ -57,6 +57,8 @@ def evaluate_security_snapshot(
         project_id=snapshot.project_id,
         mode=snapshot.mode,
         scan_timestamp=datetime.now(timezone.utc),
+        collection_timestamp=snapshot.collection_timestamp,
+        cache_status=snapshot.cache_status,
         resources_scanned=len(snapshot.resources),
         iam_policies_scanned=len(snapshot.iam_policies),
         confirmed_finding_count=confirmed_count,
@@ -67,7 +69,17 @@ def evaluate_security_snapshot(
     )
 
 
-def run_security_scan(settings: Settings) -> SecurityScanResponse:
-    """Collect read-only GCP snapshot and evaluate security detection rules."""
-    snapshot = collect_security_snapshot(settings=settings)
-    return evaluate_security_snapshot(snapshot=snapshot)
+def run_security_scan(settings: Settings, refresh: bool = False) -> SecurityScanResponse:
+    """Collect read-only GCP snapshot, evaluate security rules, and persist to PostgreSQL."""
+    snapshot = collect_security_snapshot(settings=settings, refresh=refresh)
+    result = evaluate_security_snapshot(snapshot=snapshot)
+    if snapshot.cache_status in {"miss", "bypassed"}:
+        from app.services.snapshot_comparison_service import persist_security_snapshot_scan
+
+        persist_security_snapshot_scan(
+            settings=settings,
+            snapshot=snapshot,
+            scan_response=result,
+            is_complete_scan=True,
+        )
+    return result

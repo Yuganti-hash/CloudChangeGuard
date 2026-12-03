@@ -6,6 +6,7 @@ import fastapi
 import networkx
 
 from app.core.config import Settings
+from app.db.session import check_database_health, is_database_configured
 from app.schemas.system import (
     HealthResponse,
     ModuleInfo,
@@ -24,10 +25,13 @@ def get_root_info(settings: Settings) -> RootResponse:
 
 
 def get_health_status(settings: Settings) -> HealthResponse:
-    """Return backend service health status."""
+    """Return backend service health status and optional PostgreSQL connectivity check."""
+    db_health = check_database_health(settings) if is_database_configured(settings) else None
+    overall = "healthy" if (db_health is None or db_health.get("connected")) else "degraded"
     return HealthResponse(
-        status="healthy",
+        status=overall,
         service=settings.service_name,
+        database=db_health,
     )
 
 

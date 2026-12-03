@@ -1160,6 +1160,8 @@ def analyze_attack_paths(snapshot: SecurityCollectionSnapshot) -> AttackPathResp
         project_id=snapshot.project_id,
         mode=snapshot.mode,
         analysis_timestamp=datetime.now(timezone.utc),
+        collection_timestamp=snapshot.collection_timestamp,
+        cache_status=snapshot.cache_status,
         resources_analyzed=len(snapshot.resources),
         iam_policies_analyzed=len(snapshot.iam_policies),
         classification_counts=ClassificationCounts(**cls_counts),
@@ -1170,7 +1172,34 @@ def analyze_attack_paths(snapshot: SecurityCollectionSnapshot) -> AttackPathResp
     )
 
 
-def run_attack_path_analysis(settings: Settings) -> AttackPathResponse:
-    """Collect read-only GCP snapshot and run NetworkX attack-path analysis."""
-    snapshot = collect_security_snapshot(settings=settings)
-    return analyze_attack_paths(snapshot=snapshot)
+def run_attack_path_analysis(settings: Settings, refresh: bool = False) -> AttackPathResponse:
+    """Collect read-only GCP snapshot, run NetworkX attack-path analysis, and persist."""
+    snapshot = collect_security_snapshot(settings=settings, refresh=refresh)
+    result = analyze_attack_paths(snapshot=snapshot)
+
+    from app.db.session import is_database_configured
+
+    if is_database_configured(settings):
+        from app.services.security_scan_service import evaluate_security_snapshot
+        from app.services.snapshot_comparison_service import (
+            persist_attack_paths_for_cached_snapshot,
+            persist_security_snapshot_scan,
+        )
+
+        if snapshot.cache_status in {"miss", "bypassed"}:
+            scan_response = evaluate_security_snapshot(snapshot=snapshot)
+            persist_security_snapshot_scan(
+                settings=settings,
+                snapshot=snapshot,
+                scan_response=scan_response,
+                attack_path_response=result,
+                is_complete_scan=True,
+            )
+        else:
+            persist_attack_paths_for_cached_snapshot(
+                settings=settings,
+                snapshot=snapshot,
+                attack_path_response=result,
+            )
+
+    return result
